@@ -141,7 +141,7 @@ public class VNPayService {
         );
     }
 
-    private void clearPurchasedCartItems(Order order, List<OrderItem> orderItems) {
+    public void clearPurchasedCartItems(Order order, List<OrderItem> orderItems) {
         if (order.getUser() == null) {
             return;
         }

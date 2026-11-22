@@ -242,7 +242,7 @@ public class OrderService {
             paymentTransactionRepository.save(paymentTransaction);
         } else {
             paymentTransactionRepository.save(paymentTransaction);
-            cartService.clear();
+            vnPayService.clearPurchasedCartItems(savedOrder, orderItems);
         }
 
         OrderResponse response = orderMapper.toOrderResponse(savedOrder);
