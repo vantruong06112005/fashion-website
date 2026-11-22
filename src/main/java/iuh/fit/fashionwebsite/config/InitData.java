@@ -82,7 +82,7 @@ public class InitData implements CommandLineRunner {
             "productVariant", "oldVariant", "description", "reasonDetail",
             "inspectionNote", "userHeight", "userWeight", "fitRating",
             "discountPercent", "discountAmount", "minOrderAmount", "maxDiscountAmount",
-            "iconUrl", "acceptedQuantity", "itemRefundAmount"
+            "iconUrl", "acceptedQuantity", "itemRefundAmount", "imageUrl"
     );
 
     // Tham chiếu các thực thể gốc để liên kết khóa ngoại giữa các bảng
@@ -190,7 +190,8 @@ public class InitData implements CommandLineRunner {
         seedChatMessage("truong01", "truong01", ChatRole.CUSTOMER,
                 "Chào shop, mình cao 1m72 nặng 65kg thì mặc Áo Sơ Mi Oxford size M hay L vừa ạ?");
         seedChatMessage("truong01", "staff01", ChatRole.ADMIN,
-                "Dạ chào anh Trường! Với chiều cao 1m72 và 65kg, anh mặc size M sẽ ôm vừa vặn chuẩn form Smart Casual ạ.");
+                "Dạ chào anh Trường! Với chiều cao 1m72 và 65kg, anh mặc size M sẽ ôm vừa vặn chuẩn form Smart Casual ạ.",
+                "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905334/fashion_website/demo/owen-v1/products/owen-008-01-3859473c722e24c0.jpg");
         seedChatMessage("an01", "an01", ChatRole.CUSTOMER,
                 "Shop kiểm tra giúp mình đơn hàng gần nhất khi nào giao tới Quận Gò Vấp nhé!");
     }
@@ -221,6 +222,11 @@ public class InitData implements CommandLineRunner {
 
     private ChatMessage seedChatMessage(String customerUsername, String senderUsername,
                                         ChatRole senderRole, String content) {
+        return seedChatMessage(customerUsername, senderUsername, senderRole, content, null);
+    }
+
+    private ChatMessage seedChatMessage(String customerUsername, String senderUsername,
+                                        ChatRole senderRole, String content, String imageUrl) {
         List<ChatMessage> existing = entityManager.createQuery(
                         "SELECT c FROM ChatMessage c WHERE c.customerUsername = :cu "
                                 + "AND c.senderUsername = :su AND c.senderRole = :sr AND c.content = :ct",
@@ -232,17 +238,16 @@ public class InitData implements CommandLineRunner {
                 .setMaxResults(1)
                 .getResultList();
 
-        ChatMessage msg = existing.isEmpty()
-                ? chatMessageRepository.save(ChatMessage.builder()
-                        .customerUsername(customerUsername)
-                        .senderUsername(senderUsername)
-                        .senderRole(senderRole)
-                        .content(content)
-                        .build())
-                : existing.get(0);
+        ChatMessage msg = existing.isEmpty() ? new ChatMessage() : existing.get(0);
+        msg.setCustomerUsername(customerUsername);
+        msg.setSenderUsername(senderUsername);
+        msg.setSenderRole(senderRole);
+        msg.setContent(content);
+        msg.setImageUrl(imageUrl);
 
-        trackSeeded(msg, msg.getId());
-        return msg;
+        ChatMessage saved = chatMessageRepository.save(msg);
+        trackSeeded(saved, saved.getId());
+        return saved;
     }
 
     // =========================================================================
@@ -602,6 +607,9 @@ public class InitData implements CommandLineRunner {
         o.setShippingRecipientName(shippingRecipientName);
         o.setShippingPhone(shippingPhone);
         o.setShippingAddress(shippingAddress);
+        String[] shippingLocation = resolveShippingLocation(shippingAddress);
+        o.setShippingProvinceName(shippingLocation[0]);
+        o.setShippingWardName(shippingLocation[1]);
         o.setShippingProvider(shippingProvider);
         o.setTrackingCode(trackingCode);
         o.setSubtotal(subtotal);
@@ -619,6 +627,21 @@ public class InitData implements CommandLineRunner {
         orders.put(orderCode, saved);
         trackSeeded(saved, saved.getId());
         return saved;
+    }
+
+    private String[] resolveShippingLocation(String shippingAddress) {
+        if (shippingAddress != null) {
+            if (shippingAddress.contains("Phường 4")) {
+                return new String[]{"Hồ Chí Minh", "Phường 4"};
+            }
+            if (shippingAddress.contains("Phường 10")) {
+                return new String[]{"Hồ Chí Minh", "Phường 10"};
+            }
+            if (shippingAddress.contains("Phường Bến Thành")) {
+                return new String[]{"Hồ Chí Minh", "Phường Bến Thành"};
+            }
+        }
+        return new String[]{"Hồ Chí Minh", "Phường Bến Thành"};
     }
 
     private OrderItem seedOrderItem(String itemKey, Order order, ProductVariant productVariant,
@@ -2027,6 +2050,7 @@ public class InitData implements CommandLineRunner {
 
     private void seedAllPaymentMethodsAndOffers() {
         pm_cod = seedPaymentMethod("FWDEMO1_COD", "Thanh toán khi nhận hàng (COD)", "Thu tiền khi giao hàng — giao dịch giả lập.", null, true, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
+        pm_bank = seedPaymentMethod("FWDEMO1_BANK", "Thanh toán online (VietQR)", "Không có tài khoản ngân hàng hoặc giao dịch thật.", null, true, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
         pm_vnpay = seedPaymentMethod("FWDEMO1_VNPAY", "Thanh toán online (VNPay)", "Thanh toán trực tuyến qua VNPay.", null, true, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
         offer1 = seedSpecialOffer("FW-DEMO-V1 | Đầu năm", 10, null, "PRODUCT", new BigDecimal("0"), null, dt("2026-01-01 00:00:00"), dt("2026-03-01 00:00:00"), false, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
         offer2 = seedSpecialOffer("FW-DEMO-V1 | Hè", 15, null, "PRODUCT", new BigDecimal("0"), null, dt("2026-05-01 00:00:00"), dt("2026-08-01 00:00:00"), false, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
