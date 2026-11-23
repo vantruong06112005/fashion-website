@@ -24,7 +24,7 @@ class CartServiceImplTest {
     private final CartItemRepository items = mock(CartItemRepository.class);
     private final ProductVariantRepository variants = mock(ProductVariantRepository.class);
     private final UserService users = mock(UserService.class);
-    private final CartServiceImpl service = new CartServiceImpl(carts, items, variants, users, mock(CartItemMapper.class), mock(UserBehaviorService.class));
+    private final CartServiceImpl service = new CartServiceImpl(carts, items, variants, users, mock(CartItemMapper.class), mock(UserBehaviorService.class), mock(iuh.fit.fashionwebsite.service.product.ProductPricingService.class));
 
     @Test
     void readingMissingCartReturnsEmptyWithoutWriting() {

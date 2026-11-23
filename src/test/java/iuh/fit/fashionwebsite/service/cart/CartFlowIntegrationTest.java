@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @DataJpaTest(properties = {"spring.jpa.database-platform=org.hibernate.dialect.H2Dialect", "spring.jpa.hibernate.ddl-auto=create-drop"}, showSql = false)
-@Import({CartServiceImpl.class, CartItemMapperImpl.class})
+@Import({CartServiceImpl.class, CartItemMapperImpl.class, iuh.fit.fashionwebsite.service.product.ProductPricingService.class})
 class CartFlowIntegrationTest {
     @Autowired EntityManager em;
     @Autowired CartService service;
@@ -59,6 +59,32 @@ class CartFlowIntegrationTest {
         assertEquals("https://example.test/black.jpg",item.getImageUrl());
         assertEquals(5,item.getStockQuantity()); assertTrue(item.getAvailable());
         assertEquals(5,variant.getStockQuantity());
+    }
+
+    @Test
+    void productOffersUpdateCartPricesAndExpiredOffersAreRemoved() {
+        var now = java.time.LocalDateTime.now();
+        var offer = SpecialOffer.builder().title("Giảm 20 phần trăm").offerType("PRODUCT")
+                .discountPercent(20).startDate(now.minusDays(1)).endDate(now.plusDays(1)).isActive(true).build();
+        em.persist(offer);
+        em.persist(SpecialOfferProduct.builder().specialOffer(offer).product(variant.getProduct())
+                .productVariant(variant).build());
+        em.flush();
+
+        var cart = service.addItem(new CartItemAddRequest(variant.getId(), 2));
+        var item = cart.getItems().getFirst();
+        assertEquals(0, new BigDecimal("220000").compareTo(item.getOriginalPrice()));
+        assertEquals(0, new BigDecimal("176000").compareTo(item.getUnitPrice()));
+        assertEquals(0, new BigDecimal("352000").compareTo(item.getSubtotal()));
+        assertEquals(0, new BigDecimal("352000").compareTo(cart.getTotalPrice()));
+        var updated = service.updateItem(item.getId(), new CartItemUpdateRequest(3));
+        assertEquals(0, new BigDecimal("528000").compareTo(updated.getTotalPrice()));
+
+        offer.setEndDate(now.minusHours(1));
+        em.flush();
+        var expired = service.getMyCart();
+        assertEquals(0, new BigDecimal("220000").compareTo(expired.getItems().getFirst().getUnitPrice()));
+        assertEquals(0, new BigDecimal("660000").compareTo(expired.getTotalPrice()));
     }
 
     @Test
