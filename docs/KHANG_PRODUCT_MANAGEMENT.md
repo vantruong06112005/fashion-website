@@ -75,7 +75,7 @@ Code chính: [ProductPricingService](../src/main/java/iuh/fit/fashionwebsite/ser
 - DTO từng biến thể trả `bestOffer` và `discountedPrice`. DTO sản phẩm tổng hợp ưu đãi tốt nhất giữa giá gốc và các biến thể hoạt động còn hàng; `bestOffer.originalPrice` cho biết chính xác giá dùng tính giảm và `variantId` cho biết biến thể.
 - Một truy vấn ưu đãi cho cả nhóm sản phẩm, không gọi API khuyến mãi riêng từng thẻ ở frontend.
 
-Frontend: `src/components/product/ProductPrice.tsx` dùng chung ở thẻ sản phẩm, chi tiết khách hàng và quản lý. Bản sửa tập trung dữ liệu/hiển thị sản phẩm; tính tiền giỏ hàng và checkout vẫn theo luồng Order/Cart hiện có, cần phối hợp phần đó nếu nhóm muốn tự động áp dụng cùng ưu đãi khi thanh toán.
+Frontend: `src/components/product/ProductPrice.tsx` dùng chung ở thẻ sản phẩm, chi tiết khách hàng và quản lý. Giỏ hàng và checkout hiện áp dụng cùng quy tắc ưu đãi PRODUCT; xem `docs/PRODUCT_CART_FLOW.md` để biết contract giá gốc và giá sau giảm.
 
 ## 3. Kiểm tra
 
