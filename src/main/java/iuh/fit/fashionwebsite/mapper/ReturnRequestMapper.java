@@ -78,6 +78,7 @@ public interface ReturnRequestMapper {
     @Mapping(target = "pickupProvinceName", ignore = true)
     @Mapping(target = "pickupWardName", ignore = true)
     @Mapping(target = "returnShippingFee", ignore = true)
+    @Mapping(target = "ghnShippingFee", ignore = true)
     @Mapping(target = "refundAmount", ignore = true)
     @Mapping(target = "bankAccountNumber", ignore = true)
     @Mapping(target = "bankAccountHolder", ignore = true)

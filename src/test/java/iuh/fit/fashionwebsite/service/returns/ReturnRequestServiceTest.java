@@ -16,6 +16,7 @@ import iuh.fit.fashionwebsite.entity.UserAddress;
 import iuh.fit.fashionwebsite.enums.OrderStatus;
 import iuh.fit.fashionwebsite.enums.ReturnRequestStatus;
 import iuh.fit.fashionwebsite.enums.ReturnRequestType;
+import iuh.fit.fashionwebsite.enums.ShippingProvider;
 import iuh.fit.fashionwebsite.exception.AppException;
 import iuh.fit.fashionwebsite.exception.returns.ReturnRequestErrorCode;
 import iuh.fit.fashionwebsite.mapper.ReturnRequestMapper;
@@ -24,6 +25,7 @@ import iuh.fit.fashionwebsite.repository.OrderRepository;
 import iuh.fit.fashionwebsite.repository.ReturnRequestItemRepository;
 import iuh.fit.fashionwebsite.repository.ReturnRequestRepository;
 import iuh.fit.fashionwebsite.repository.UserAddressRepository;
+import iuh.fit.fashionwebsite.service.returns.ReturnRequestShippingService;
 import iuh.fit.fashionwebsite.service.returns.impl.ReturnRequestServiceImpl;
 import iuh.fit.fashionwebsite.service.user.UserService;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +72,7 @@ class ReturnRequestServiceTest {
     @Mock private UserService userService;
     @Mock private ReturnRequestImageService imageService;
     @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private ReturnRequestShippingService shippingService;
     private ReturnRequestService service;
     private User user;
     private Order order;
@@ -101,7 +104,8 @@ class ReturnRequestServiceTest {
                 ZoneId.of("Asia/Ho_Chi_Minh"));
         service = new ReturnRequestServiceImpl(orderRepository, orderItemRepository,
                 returnRequestRepository, returnRequestItemRepository, userAddressRepository,
-                Mappers.getMapper(ReturnRequestMapper.class), userService, clock, imageService, eventPublisher);
+                Mappers.getMapper(ReturnRequestMapper.class), userService, clock, imageService, eventPublisher,
+                shippingService);
         // Dùng lenient() vì một số test sẽ ghi đè hoặc không đi tới hết tất cả các repository
         lenient().when(userService.getCurrentUserEntity()).thenReturn(user);
         lenient().when(orderRepository.findOwnedOrderForReturn(10L, 7L)).thenReturn(Optional.of(order));
@@ -581,6 +585,13 @@ class ReturnRequestServiceTest {
         AppException notEditable = assertThrows(AppException.class,
                 () -> service.updateReturnRequest(5L, validChangeOfMind));
         assertSame(ReturnRequestErrorCode.RETURN_NOT_EDITABLE, notEditable.getErrorCode());
+
+        // Dù đơn hàng đã giao quá 7 ngày nhưng phiếu PENDING_APPROVAL đã tạo hợp lệ trước đó vẫn cho phép khách sửa
+        existing.setStatus(ReturnRequestStatus.PENDING_APPROVAL);
+        order.setDeliveredAt(NOW.minusDays(10));
+        when(returnRequestItemRepository.findForReturnValidation(101L)).thenReturn(List.of());
+        var editedAfterWindow = service.updateReturnRequest(5L, validChangeOfMind);
+        assertEquals("Đổi ý", editedAfterWindow.getReasonDetail());
     }
 
     /**
@@ -978,6 +989,70 @@ class ReturnRequestServiceTest {
         assertEquals("CUSTOMER_PLAN_REJECTED", rejectPlanEvent.action());
         assertEquals(ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK, rejectPlanEvent.status());
         assertTrue(rejectPlanEvent.detailMessage().contains("Phí ship cao quá"));
+    }
+
+    /**
+     * Kiểm thử hai fix luồng Nhóm 1 phía khách hàng:
+     * 1) Phản hồi nửa vời (mới nhập STK chưa confirm plan hoặc mới confirm plan chưa có STK) giữ nguyên
+     * {@code customerRespondedAt == null}; chỉ gán khi chuyển sang {@code WAITING_REFUND}, đồng thời xóa {@code isOverdue};
+     * 2) Hủy phiếu khi đang {@code WAITING_FOR_RETURN_DELIVERY} sẽ gọi hủy vận đơn GHN chiều hoàn.
+     */
+    @Test
+    void partialResponsePreservesFollowUpTrackingClearsOverdueOnRefundAndCancelsGhnPickup() {
+        // 1. Mới nhập STK nhưng chưa đồng ý phương án trả 1 phần -> giữ WAITING_CUSTOMER_FEEDBACK & customerRespondedAt == null
+        var halfBank = existingPendingRequest(30L);
+        halfBank.setStatus(ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK);
+        halfBank.setInspectedAt(NOW.minusHours(5));
+        halfBank.setInspectionResultSentAt(NOW.minusHours(5));
+        halfBank.getItems().getFirst().setAcceptedQuantity(1);
+        halfBank.setItemsRefundAmount(new BigDecimal("100000"));
+        halfBank.setRefundAmount(new BigDecimal("100000"));
+        halfBank.setIsOverdue(true);
+        halfBank.setOverdueReason("Chậm kiểm định");
+        halfBank.setEstimatedCompletionAt(NOW.plusDays(1));
+        when(returnRequestRepository.findOwnedReturnRequestForUpdate(30L, 7L)).thenReturn(Optional.of(halfBank));
+
+        var afterBankOnly = service.provideBankAccount(30L, ReturnRequestBankAccountRequest.builder()
+                .bankName("Vietcombank").accountNumber("0123456789").accountHolderName("NGUYEN VAN A").build());
+        assertEquals(ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK, afterBankOnly.getStatus());
+        assertNull(afterBankOnly.getCustomerRespondedAt());
+        assertTrue(afterBankOnly.getIsOverdue());
+
+        // Sau đó khách đồng ý phương án -> sang WAITING_REFUND, gán customerRespondedAt và xóa cờ isOverdue cũ
+        var afterConfirm = service.confirmResolutionPlan(30L, ReturnRequestConfirmPlanRequest.builder()
+                .agreed(true).build());
+        assertEquals(ReturnRequestStatus.WAITING_REFUND, afterConfirm.getStatus());
+        assertEquals(NOW, afterConfirm.getCustomerRespondedAt());
+        assertFalse(afterConfirm.getIsOverdue());
+        assertNull(afterConfirm.getOverdueReason());
+        assertNull(afterConfirm.getEstimatedCompletionAt());
+
+        // 2. Khách đồng ý phương án nhưng vẫn thiếu STK -> giữ customerRespondedAt == null
+        var halfPlan = existingPendingRequest(31L);
+        halfPlan.setStatus(ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK);
+        halfPlan.setInspectedAt(NOW.minusHours(5));
+        halfPlan.setInspectionResultSentAt(NOW.minusHours(5));
+        halfPlan.getItems().getFirst().setAcceptedQuantity(1);
+        halfPlan.setItemsRefundAmount(new BigDecimal("100000"));
+        halfPlan.setRefundAmount(new BigDecimal("100000"));
+        when(returnRequestRepository.findOwnedReturnRequestForUpdate(31L, 7L)).thenReturn(Optional.of(halfPlan));
+
+        var afterPlanOnly = service.confirmResolutionPlan(31L, ReturnRequestConfirmPlanRequest.builder()
+                .agreed(true).build());
+        assertEquals(ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK, afterPlanOnly.getStatus());
+        assertNull(afterPlanOnly.getCustomerRespondedAt());
+
+        // 3. Hủy phiếu sau khi đã duyệt GHN -> gọi hủy vận đơn chiều hoàn
+        var waitingDelivery = existingPendingRequest(32L);
+        waitingDelivery.setStatus(ReturnRequestStatus.WAITING_FOR_RETURN_DELIVERY);
+        waitingDelivery.setHandedOverAt(null);
+        waitingDelivery.setReturnShippingProvider(ShippingProvider.GHN);
+        waitingDelivery.setReturnTrackingCode("GHN-REAL-CANCEL-1");
+        when(returnRequestRepository.findOwnedReturnRequestForUpdate(32L, 7L)).thenReturn(Optional.of(waitingDelivery));
+
+        var cancelled = service.cancelReturnRequest(32L);
+        assertEquals(ReturnRequestStatus.CANCELLED, cancelled.getStatus());
+        verify(shippingService).cancelReturnPickupOrderIfPresent("GHN-REAL-CANCEL-1", "RT-32");
     }
 
     private void assertRejected(ReturnRequestErrorCode expected, ReturnRequestCreationRequest request) {

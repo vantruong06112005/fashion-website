@@ -73,6 +73,7 @@ public class ReturnRequestResponse {
     // Thông tin hoàn tiền, phí vận chuyển & tài khoản ngân hàng
     private BigDecimal itemsRefundAmount;
     private BigDecimal returnShippingFee;
+    private BigDecimal ghnShippingFee;
     private BigDecimal refundAmount;
     private String bankName;
     private String accountNumber;

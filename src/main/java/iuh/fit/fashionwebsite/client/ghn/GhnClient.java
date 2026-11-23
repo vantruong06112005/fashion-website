@@ -152,4 +152,27 @@ public class GhnClient {
 
         return response.data();
     }
+
+    /**
+     * Chức năng: Gọi API GHN {@code /v2/switch-status/cancel} để hủy vận đơn chiều hoàn khi phiếu trả hàng bị hủy
+     * trước lúc bàn giao hoặc bị đóng do quá hạn 7 ngày bàn giao.
+     *
+     * @param orderCode Mã vận đơn GHN cần hủy.
+     */
+    public void cancelGhnOrder(String orderCode) {
+        if (orderCode == null || orderCode.isBlank()) {
+            return;
+        }
+        GhnResponse<Object> response = restClient.post()
+                .uri("/v2/switch-status/cancel")
+                .header("Token", token)
+                .header("ShopId", shopId)
+                .body(Map.of("order_codes", List.of(orderCode.trim())))
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+
+        if (response != null && response.code() != null && !Integer.valueOf(200).equals(response.code())) {
+            throw new IllegalStateException("GHN trả lỗi hủy đơn: " + response.code() + " - " + response.message());
+        }
+    }
 }

@@ -158,6 +158,9 @@ public class ReturnRequestCustomerFollowUpScheduler {
      * @return Đầu ra: {@code true} nếu khách đã phản hồi sau hoặc ngay tại mốc {@code firstSentAt}; ngược lại {@code false}.
      */
     private boolean hasCustomerRespondedSince(ReturnRequest request, LocalDateTime firstSentAt) {
+        if (request.getStatus() == ReturnRequestStatus.REFUNDED && request.getCompletedAt() == null) {
+            return false;
+        }
         LocalDateTime respondedAt = request.getCustomerRespondedAt();
         return respondedAt != null && !respondedAt.isBefore(firstSentAt);
     }

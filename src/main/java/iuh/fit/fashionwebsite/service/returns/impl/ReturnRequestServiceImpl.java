@@ -15,6 +15,7 @@ import iuh.fit.fashionwebsite.entity.User;
 import iuh.fit.fashionwebsite.entity.UserAddress;
 import iuh.fit.fashionwebsite.enums.OrderStatus;
 import iuh.fit.fashionwebsite.enums.ReturnRequestStatus;
+import iuh.fit.fashionwebsite.enums.ShippingProvider;
 import iuh.fit.fashionwebsite.exception.AppException;
 import iuh.fit.fashionwebsite.exception.returns.ReturnRequestErrorCode;
 import iuh.fit.fashionwebsite.mapper.ReturnRequestMapper;
@@ -26,9 +27,10 @@ import iuh.fit.fashionwebsite.repository.UserAddressRepository;
 import iuh.fit.fashionwebsite.service.returns.ReturnRequestCreatedEvent;
 import iuh.fit.fashionwebsite.service.returns.ReturnRequestImageService;
 import iuh.fit.fashionwebsite.service.returns.ReturnRequestService;
+import iuh.fit.fashionwebsite.service.returns.ReturnRequestShippingService;
 import iuh.fit.fashionwebsite.service.returns.ReturnRequestStatusChangedEvent;
 import iuh.fit.fashionwebsite.service.user.UserService;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -57,7 +59,6 @@ import java.util.UUID;
  */
 @Service
 @Validated
-@RequiredArgsConstructor
 public class ReturnRequestServiceImpl implements ReturnRequestService {
 
     private final OrderRepository orderRepository;
@@ -70,6 +71,65 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
     private final Clock returnRequestClock;
     private final ReturnRequestImageService returnRequestImageService;
     private final ApplicationEventPublisher eventPublisher;
+    private final ReturnRequestShippingService returnRequestShippingService;
+
+    /**
+     * Constructor tương thích ngược phục vụ unit test không cần mock {@link ReturnRequestShippingService}.
+     */
+    public ReturnRequestServiceImpl(
+            OrderRepository orderRepository,
+            OrderItemRepository orderItemRepository,
+            ReturnRequestRepository returnRequestRepository,
+            ReturnRequestItemRepository returnRequestItemRepository,
+            UserAddressRepository userAddressRepository,
+            ReturnRequestMapper returnRequestMapper,
+            UserService userService,
+            Clock returnRequestClock,
+            ReturnRequestImageService returnRequestImageService,
+            ApplicationEventPublisher eventPublisher) {
+        this(
+                orderRepository,
+                orderItemRepository,
+                returnRequestRepository,
+                returnRequestItemRepository,
+                userAddressRepository,
+                returnRequestMapper,
+                userService,
+                returnRequestClock,
+                returnRequestImageService,
+                eventPublisher,
+                null
+        );
+    }
+
+    /**
+     * Constructor chính tiêm đầy đủ phụ thuộc (bao gồm dịch vụ hủy vận đơn GHN khi khách hủy phiếu).
+     */
+    @Autowired
+    public ReturnRequestServiceImpl(
+            OrderRepository orderRepository,
+            OrderItemRepository orderItemRepository,
+            ReturnRequestRepository returnRequestRepository,
+            ReturnRequestItemRepository returnRequestItemRepository,
+            UserAddressRepository userAddressRepository,
+            ReturnRequestMapper returnRequestMapper,
+            UserService userService,
+            Clock returnRequestClock,
+            ReturnRequestImageService returnRequestImageService,
+            ApplicationEventPublisher eventPublisher,
+            ReturnRequestShippingService returnRequestShippingService) {
+        this.orderRepository = orderRepository;
+        this.orderItemRepository = orderItemRepository;
+        this.returnRequestRepository = returnRequestRepository;
+        this.returnRequestItemRepository = returnRequestItemRepository;
+        this.userAddressRepository = userAddressRepository;
+        this.returnRequestMapper = returnRequestMapper;
+        this.userService = userService;
+        this.returnRequestClock = returnRequestClock;
+        this.returnRequestImageService = returnRequestImageService;
+        this.eventPublisher = eventPublisher;
+        this.returnRequestShippingService = returnRequestShippingService;
+    }
 
     /**
      * Chức năng: Tạo yêu cầu trả hàng mới từ request JSON (không kèm tệp ảnh).
@@ -207,7 +267,9 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
 
         Order order = orderRepository.findOwnedOrderForReturn(returnRequest.getOrder().getId(), currentUser.getId())
                 .orElseThrow(() -> new AppException(ReturnRequestErrorCode.ORDER_NOT_AVAILABLE));
-        checkDeliveryTime(order);
+        if (order.getOrderStatus() != OrderStatus.DELIVERED) {
+            throw new AppException(ReturnRequestErrorCode.ORDER_NOT_DELIVERED);
+        }
 
         if (request.getImageUrls() != null && !request.getImageUrls().isEmpty()) {
             throw new AppException(ReturnRequestErrorCode.IMAGE_UPLOAD_REQUIRED);
@@ -307,11 +369,27 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
             throw new AppException(ReturnRequestErrorCode.RETURN_CANNOT_BE_CANCELLED);
         }
 
+        boolean wasWaitingForDelivery = returnRequest.getStatus() == ReturnRequestStatus.WAITING_FOR_RETURN_DELIVERY;
+        String trackingCodeToCancel = returnRequest.getReturnTrackingCode();
+        ShippingProvider shippingProvider = returnRequest.getReturnShippingProvider();
+
         LocalDateTime now = LocalDateTime.now(returnRequestClock);
         returnRequest.setStatus(ReturnRequestStatus.CANCELLED);
         returnRequest.setResolvedAt(now);
         returnRequest.setCompletedAt(now);
         ReturnRequest savedRequest = returnRequestRepository.save(returnRequest);
+
+        if (wasWaitingForDelivery
+                && shippingProvider == ShippingProvider.GHN
+                && trackingCodeToCancel != null
+                && !trackingCodeToCancel.isBlank()
+                && returnRequestShippingService != null) {
+            returnRequestShippingService.cancelReturnPickupOrderIfPresent(
+                    trackingCodeToCancel,
+                    savedRequest.getReturnCode()
+            );
+        }
+
         publishCustomerActionEvent(
                 savedRequest,
                 "CUSTOMER_CANCELLED",
@@ -352,8 +430,11 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
         returnRequest.setBankName(request.getBankName());
         returnRequest.setAccountNumber(request.getAccountNumber());
         returnRequest.setAccountHolderName(request.getAccountHolderName());
-        returnRequest.setCustomerRespondedAt(now);
         evaluateAndMarkRefundEligibleIfReady(returnRequest, now);
+        // Chỉ ghi nhận hoàn tất phản hồi nếu phiếu không còn kẹt ở bước chờ khách xác nhận phương án (tránh sót job 3/30 ngày).
+        if (returnRequest.getStatus() != ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK) {
+            returnRequest.setCustomerRespondedAt(now);
+        }
 
         ReturnRequest savedRequest = returnRequestRepository.save(returnRequest);
         String message = savedRequest.getStatus() == ReturnRequestStatus.WAITING_REFUND
@@ -389,7 +470,6 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
         validateNoNegativeRefund(returnRequest);
 
         LocalDateTime now = LocalDateTime.now(returnRequestClock);
-        returnRequest.setCustomerRespondedAt(now);
         if (request.getCustomerNote() != null && !request.getCustomerNote().isBlank()) {
             returnRequest.setCustomerNote(request.getCustomerNote().trim());
         }
@@ -413,8 +493,13 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
             }
             returnRequest.setCustomerConfirmedPlan(true);
             evaluateAndMarkRefundEligibleIfReady(returnRequest, now);
+            // Chỉ đánh dấu đã phản hồi xong khi đã đủ cả STK lẫn đồng ý phương án để chuyển sang WAITING_REFUND.
+            if (returnRequest.getStatus() == ReturnRequestStatus.WAITING_REFUND) {
+                returnRequest.setCustomerRespondedAt(now);
+            }
         } else {
             returnRequest.setCustomerConfirmedPlan(false);
+            returnRequest.setCustomerRespondedAt(now);
         }
 
         ReturnRequest savedRequest = returnRequestRepository.save(returnRequest);
@@ -501,6 +586,10 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
                 && (returnRequest.getStatus() == ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK
                 || returnRequest.getStatus() == ReturnRequestStatus.INSPECTING)) {
             returnRequest.setStatus(ReturnRequestStatus.WAITING_REFUND);
+            // Xóa cờ quá hạn của bước trước để bộ đếm SLA 2 ngày làm việc của Bước 5 hoạt động bình thường.
+            returnRequest.setIsOverdue(false);
+            returnRequest.setOverdueReason(null);
+            returnRequest.setEstimatedCompletionAt(null);
             if (returnRequest.getRefundEligibleAt() == null) {
                 returnRequest.setRefundEligibleAt(now);
             }

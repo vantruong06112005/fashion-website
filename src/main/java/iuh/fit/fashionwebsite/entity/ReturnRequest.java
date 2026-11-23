@@ -212,6 +212,10 @@ public class ReturnRequest extends BaseEntity {
     @Column(name = "return_shipping_fee", precision = 15, scale = 2)
     private BigDecimal returnShippingFee;
 
+    // Cước vận chuyển thực tế từ GHN ở Bước 2 (lưu cho cả đơn lỗi/giao sai để kế thừa nếu Bước 4 chuyển diện Đổi ý).
+    @Column(name = "ghn_shipping_fee", precision = 15, scale = 2)
+    private BigDecimal ghnShippingFee;
+
     // Số tiền thực tế cuối cùng hoàn cho khách (itemsRefundAmount - returnShippingFee, luôn >= 0).
     @Column(name = "refund_amount", precision = 15, scale = 2)
     private BigDecimal refundAmount;

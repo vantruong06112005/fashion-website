@@ -64,7 +64,8 @@ public enum ReturnRequestErrorCode implements BaseErrorCode {
     RETURN_SHIPPING_ORDER_FAILED("Không thể tạo đơn thu gom chiều hoàn qua dịch vụ vận chuyển GHN. Vui lòng thử lại sau.", HttpStatus.SERVICE_UNAVAILABLE),
     INVALID_GHN_WEBHOOK_SECRET("Mã bí mật xác thực Webhook GHN không hợp lệ hoặc bị thiếu.", HttpStatus.UNAUTHORIZED),
     INVALID_GHN_WEBHOOK_PAYLOAD("Dữ liệu Webhook GHN thiếu mã vận đơn (OrderCode) hoặc trạng thái (Status).", HttpStatus.BAD_REQUEST),
-    REFUND_PROOF_IMAGE_REQUIRED("Vui lòng tải lên ảnh chụp màn hình biên lai hoặc chứng từ chuyển khoản hoàn tiền.", HttpStatus.BAD_REQUEST);
+    REFUND_PROOF_IMAGE_REQUIRED("Vui lòng tải lên ảnh chụp màn hình biên lai hoặc chứng từ chuyển khoản hoàn tiền.", HttpStatus.BAD_REQUEST),
+    HANDOVER_EXTENSION_ADMIN_REQUIRED("Từ lần gia hạn bàn giao thứ 2 trở đi cần Quản trị viên (ADMIN) phê duyệt.", HttpStatus.FORBIDDEN);
 
     // Thông báo lỗi tiếng Việt hiển thị cho người dùng khi ngoại lệ xảy ra.
     private final String message;

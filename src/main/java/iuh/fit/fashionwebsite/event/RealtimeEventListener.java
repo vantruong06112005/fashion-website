@@ -27,9 +27,9 @@ public class RealtimeEventListener {
     private static final String ADMIN_RETURNS_TOPIC = "/topic/admin/returns";
     private static final String ACTION_3_DAY_REMINDER = "CUSTOMER_FEEDBACK_3_DAY_REMINDER";
     private static final String ACTION_30_DAY_REVIEW = "CUSTOMER_NO_RESPONSE_30_DAY_REVIEW";
+    private static final String ACTION_OVERDUE_SLA_ALERT = "OVERDUE_SLA_ALERT";
+    private static final String ACTION_OVERDUE_NOTED = "OVERDUE_NOTED";
     private static final Set<String> INTERNAL_RETURN_ACTIONS = Set.of(
-            "OVERDUE_SLA_ALERT",
-            "OVERDUE_NOTED",
             "CUSTOMER_CONTACT_LOG_RECORDED",
             ACTION_30_DAY_REVIEW,
             "CUSTOMER_CANCELLED",
@@ -95,10 +95,16 @@ public class RealtimeEventListener {
             return;
         }
 
-        String customerContent = ACTION_3_DAY_REMINDER.equals(e.action())
-                ? "Phiếu trả hàng #" + e.returnCode()
-                + " đã quá 3 ngày làm việc kể từ thông báo kết quả kiểm tra. Vui lòng phản hồi sớm để cửa hàng tiếp tục xử lý."
-                : e.detailMessage();
+        String customerContent;
+        if (ACTION_3_DAY_REMINDER.equals(e.action())) {
+            customerContent = "Phiếu trả hàng #" + e.returnCode()
+                    + " đã quá 3 ngày làm việc kể từ thông báo kết quả kiểm tra. Vui lòng phản hồi sớm để cửa hàng tiếp tục xử lý.";
+        } else if (ACTION_OVERDUE_SLA_ALERT.equals(e.action())) {
+            customerContent = "Phiếu trả hàng #" + e.returnCode()
+                    + " đang quá hạn xử lý 2 ngày làm việc ở bước hiện tại. Cửa hàng đang đôn đốc bộ phận phụ trách và sẽ sớm cập nhật thời gian hoàn tất dự kiến cho bạn.";
+        } else {
+            customerContent = e.detailMessage();
+        }
 
         if (e.recipientId() != null) {
             userRepository.findById(e.recipientId()).ifPresent(user ->
@@ -112,8 +118,10 @@ public class RealtimeEventListener {
             );
         }
 
-        // Mốc 3 ngày không phản hồi vừa nhắc khách vừa nhắc CSKH gọi điện theo dõi.
-        if (ACTION_3_DAY_REMINDER.equals(e.action())) {
+        // Các mốc cần thông báo song song cho cả khách hàng và nhân sự nội bộ vận hành.
+        if (ACTION_3_DAY_REMINDER.equals(e.action())
+                || ACTION_OVERDUE_SLA_ALERT.equals(e.action())
+                || ACTION_OVERDUE_NOTED.equals(e.action())) {
             pushInternalReturnNotification(e);
         }
     }
@@ -211,6 +219,8 @@ public class RealtimeEventListener {
             case "REFUNDED" -> "Phiếu trả hàng #" + e.returnCode() + " đã hoàn tiền thành công";
             case "HANDOVER_DEADLINE_REMINDER" -> "Nhắc nhở gửi hàng cho phiếu trả hàng #" + e.returnCode();
             case ACTION_3_DAY_REMINDER -> "Nhắc nhở phản hồi kết quả kiểm tra phiếu #" + e.returnCode();
+            case ACTION_OVERDUE_SLA_ALERT -> "Phiếu trả hàng #" + e.returnCode() + " đang trễ hạn xử lý";
+            case ACTION_OVERDUE_NOTED -> "Cập nhật tiến độ & thời gian dự kiến hoàn tất phiếu #" + e.returnCode();
             default -> e.status() != null
                     ? "Phiếu trả hàng #" + e.returnCode() + " đã cập nhật: " + e.status().getDisplayName()
                     : "Phiếu trả hàng #" + e.returnCode() + " đã được cập nhật";

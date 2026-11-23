@@ -59,8 +59,6 @@ class RealtimeEventListenerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "OVERDUE_SLA_ALERT",
-            "OVERDUE_NOTED",
             "CUSTOMER_CONTACT_LOG_RECORDED",
             "CUSTOMER_CANCELLED",
             "CUSTOMER_BANK_ACCOUNT_UPDATED",
@@ -281,6 +279,61 @@ class RealtimeEventListenerTest {
                 eq("Phiếu trả hàng #RET-20261123-06 đã cập nhật: Chờ nhận hàng trả"),
                 eq("Cập nhật vận đơn chiều về"),
                 eq(505L)
+        );
+    }
+
+    @Test
+    void onReturnRequestStatusChanged_overdueAlertAndNoteNotifyBothCustomerAndStaff() {
+        User customer = buildUser(99L, "customer01", RoleUser.CUSTOMER);
+        User staff = buildUser(2L, "staff01", RoleUser.STAFF);
+        LocalDateTime now = LocalDateTime.of(2026, 11, 23, 17, 5);
+
+        when(userRepository.findById(99L)).thenReturn(Optional.of(customer));
+        when(userRepository.findByRoleInAndStatusAndDeletedAtIsNull(
+                List.of(RoleUser.ADMIN, RoleUser.STAFF),
+                StatusUser.ACTIVE
+        )).thenReturn(List.of(staff));
+
+        ReturnRequestStatusChangedEvent alertEvent = new ReturnRequestStatusChangedEvent(
+                99L, 506L, "RET-20261123-07", ReturnRequestStatus.PENDING_APPROVAL,
+                "OVERDUE_SLA_ALERT", "[Cảnh báo nội bộ] Quá hạn SLA Bước 2", now
+        );
+        listener.onReturnRequestStatusChanged(alertEvent);
+
+        verify(notificationService).push(
+                eq("customer01"),
+                eq(NotificationType.RETURN_REQUEST),
+                eq("Phiếu trả hàng #RET-20261123-07 đang trễ hạn xử lý"),
+                org.mockito.ArgumentMatchers.contains("quá hạn xử lý 2 ngày làm việc"),
+                eq(506L)
+        );
+        verify(notificationService).push(
+                eq("staff01"),
+                eq(NotificationType.RETURN_REQUEST),
+                eq("[Nội bộ] Cảnh báo quá hạn SLA phiếu #RET-20261123-07"),
+                eq("[Cảnh báo nội bộ] Quá hạn SLA Bước 2"),
+                eq(506L)
+        );
+
+        ReturnRequestStatusChangedEvent notedEvent = new ReturnRequestStatusChangedEvent(
+                99L, 507L, "RET-20261123-08", ReturnRequestStatus.INSPECTING,
+                "OVERDUE_NOTED", "Lý do chậm xử lý: Quá tải kho. Dự kiến hoàn tất trước: 25/11/2026 17:00.", now
+        );
+        listener.onReturnRequestStatusChanged(notedEvent);
+
+        verify(notificationService).push(
+                eq("customer01"),
+                eq(NotificationType.RETURN_REQUEST),
+                eq("Cập nhật tiến độ & thời gian dự kiến hoàn tất phiếu #RET-20261123-08"),
+                eq("Lý do chậm xử lý: Quá tải kho. Dự kiến hoàn tất trước: 25/11/2026 17:00."),
+                eq(507L)
+        );
+        verify(notificationService).push(
+                eq("staff01"),
+                eq(NotificationType.RETURN_REQUEST),
+                eq("[Nội bộ] Đã ghi nhận lý do quá hạn phiếu #RET-20261123-08"),
+                eq("Lý do chậm xử lý: Quá tải kho. Dự kiến hoàn tất trước: 25/11/2026 17:00."),
+                eq(507L)
         );
     }
 }

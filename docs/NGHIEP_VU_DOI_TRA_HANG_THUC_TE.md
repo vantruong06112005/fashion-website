@@ -332,6 +332,7 @@ Quy trình chuẩn gồm 6 bước thực hiện mạch lạc và chặt chẽ:
 ### 3. Quy định gửi lại hàng không đạt tiêu chuẩn cho khách
 - Khi hàng gửi về không đủ điều kiện trả và hai bên xác nhận do lỗi từ phía khách hàng (đã qua sử dụng, làm bẩn, cắt mác...): Khách hàng sẽ chịu chi phí gửi hàng trả ngược lại. Cửa hàng sẽ thông báo trước mức phí này cho khách hàng.
 - Nếu việc hàng không đạt chuẩn là do nhân viên cửa hàng nhận định nhầm lẫn: Cửa hàng sẽ chịu toàn bộ mọi chi phí phát sinh để khắc phục cho khách.
+- **Phạm vi vận hành trên hệ thống:** Luồng gửi trả ngược hàng không đạt chuẩn từ kho về khách được bộ phận CSKH trực tiếp thỏa thuận, xử lý vận chuyển ngoài luồng GHN chiều hoàn tự động, ghi nhận đầy đủ thỏa thuận và thông tin vận đơn vào **Nhật ký CSKH** trên hồ sơ trả hàng, rồi bấm đóng hoàn tất hồ sơ khi khách đã nhận lại hàng.
 
 ---
 
@@ -342,7 +343,7 @@ Trong trường hợp cửa hàng đã gửi thông báo kết quả kiểm tra 
 | Mốc thời gian | Hành động của cửa hàng |
 | :--- | :--- |
 | **Khi có kết quả kiểm định** | Gửi thông báo chi tiết kèm hình ảnh minh chứng và phương án nhận lại hàng. Dành cho khách **3 ngày làm việc** để xem xét và phản hồi. |
-| **Hết 3 ngày chưa thấy phản hồi** | Nhân viên gửi lời nhắc trên ứng dụng/email và trực tiếp gọi điện thoại theo số đã đăng ký của khách hàng; ghi nhận đầy đủ nhật ký liên hệ vào hồ sơ. |
+| **Hết 3 ngày chưa thấy phản hồi** | Nhân viên gửi lời nhắc trên ứng dụng và trực tiếp gọi điện thoại theo số đã đăng ký của khách hàng; ghi nhận đầy đủ nhật ký liên hệ vào hồ sơ. |
 | **Vẫn chưa liên lạc được** | Chuyển trạng thái yêu cầu sang **"Chờ khách phản hồi"**. Kiện hàng được dán tem niêm phong và đưa vào khu vực lưu giữ an toàn riêng biệt. Cửa hàng tuyệt đối không tự ý vứt bỏ hoặc bán hàng của khách. |
 | **Mốc 30 ngày kể từ thông báo đầu tiên** | Người quản lý sẽ rà soát lại toàn bộ danh sách hồ sơ đang lưu kho riêng để tiếp tục tìm phương án liên hệ khách hàng. |
 | **Khi khách hàng liên hệ lại** | Tiếp tục xử lý dựa trên chính mã yêu cầu cũ của khách hàng; **tuyệt đối không gây khó khăn hoặc từ chối** với lý do đã quá hạn 7 ngày ban đầu. |
@@ -504,7 +505,7 @@ Với phiếu nhận trả một phần, ghi kết quả từng món, kết qu�
 | **15** | Sản phẩm trị giá 25.000 đồng nhưng phí ship thu gom chiều về là 35.000 đồng (khách đổi ý). | Dừng lại liên hệ khách trao đổi phương án; **tuyệt đối không tạo số tiền hoàn âm** (-10.000 đồng). |
 | **16** | Bưu tá không đến lấy hàng theo lịch hẹn do lỗi bên vận chuyển (mưa bão, quá tải bưu cục). | Sau khi xác nhận bưu cục trễ hẹn, tự động gia hạn thêm 3 ngày và đặt lại chuyến; tuyệt đối không đóng yêu cầu của khách. |
 | **17** | Hết thời hạn 7 ngày bàn giao hàng mà chưa thấy bưu phẩm gửi đi. | Nhân viên kiểm tra lịch sử nhắc nhở và tình trạng lịch hẹn với shipper trước khi chính thức đóng yêu cầu. |
-| **18** | Khách báo lỗi nhưng kho kiểm tra không thấy lỗi vải như mô tả. | Chụp ảnh đối chứng gửi khách giải thích rõ; chỉ chuyển sang diện đổi ý có trừ phí ship nếu khách đồng ý rõ ràng qua tin nhắn/email. |
+| **18** | Khách báo lỗi nhưng kho kiểm tra không thấy lỗi vải như mô tả. | Chụp ảnh đối chứng gửi khách giải thích rõ; chỉ chuyển sang diện đổi ý có trừ phí ship nếu khách đồng ý rõ ràng qua ứng dụng/tin nhắn CSKH. |
 | **19** | Khách đồng ý đổi ý sau khi xác nhận hàng không có lỗi, áo còn mới nguyên mác. | Lưu lại xác nhận của khách, tính toán cước ship trừ vào tiền hoàn, giữ nguyên ngày tạo yêu cầu ban đầu để xét hạn. |
 | **20** | Khách không phản hồi thông báo kiểm tra hàng sau 3 ngày làm việc. | Gửi tin nhắn nhắc nhở và gọi điện thoại trực tiếp; nếu vẫn chưa liên lạc được thì đổi trạng thái "Chờ khách phản hồi" và lưu giữ hàng an toàn riêng biệt. |
 | **21** | Đến mốc 30 ngày kể từ thông báo kết quả kiểm hàng đầu tiên mà khách chưa liên lạc lại. | Người quản lý kiểm tra lại hồ sơ, tiếp tục tìm phương thức liên hệ; **tuyệt đối không vứt bỏ, không thanh lý hàng của khách và không tự tiện bấm hoàn tiền**. |
@@ -533,7 +534,7 @@ Các quy tắc về hạn xử lý, gia hạn, ảnh, lưu 5 năm từ khi giả
 
 | Nội dung | Đã chốt | Chưa chốt hoặc cần nhóm cung cấp |
 | :--- | :--- | :--- |
-| Vận chuyển | Dùng **Giao Hàng Nhanh (GHN)** cho chiều thu gom hàng trả; khách chọn địa chỉ từ sổ địa chỉ hoặc mặc định theo đơn gốc; shop tự động tạo đơn thu gom GHN ngay tại **Bước 2 (Duyệt)** (cho phép bỏ qua GHN nếu khách tự mang tới cửa hàng); phân định người chịu phí theo lý do trả hàng (`Đổi ý` chịu phí GHN/dự phòng 30.000 đ, `Hàng lỗi`/`Giao sai` hoặc bỏ qua GHN giữ 0 đ); **tự động đồng bộ trạng thái bàn giao & nhận kho ở Bước 3–4 qua Webhook GHN (có khóa bí mật) kết hợp tác vụ chạy nền, vẫn giữ thao tác tay dự phòng và tự động kế thừa phí GHN sang Bước 4 kiểm định.** | *(Đã chốt đủ luồng vận chuyển GHN chiều hoàn)* |
+| Vận chuyển | Dùng **Giao Hàng Nhanh (GHN)** cho chiều thu gom hàng trả; khách chọn địa chỉ từ sổ địa chỉ hoặc mặc định theo đơn gốc; shop tự động tạo đơn thu gom GHN ngay tại **Bước 2 (Duyệt)** (cho phép bỏ qua GHN nếu khách tự mang tới cửa hàng; đồng thời kiểm tra trước cước dự kiến nếu là `Đổi ý` để chặn hoàn âm); lưu lại cước GHN thực tế ở Bước 2 cho mọi đơn tạo vận đơn GHN; phân định người chịu phí theo lý do trả hàng (`Đổi ý` chịu phí GHN/dự phòng 30.000 đ, `Hàng lỗi`/`Giao sai` hoặc bỏ qua GHN giữ 0 đ); **tự động đồng bộ trạng thái bàn giao & nhận kho ở Bước 3–4 qua Webhook GHN (có khóa bí mật) kết hợp tác vụ chạy nền, vẫn giữ thao tác tay dự phòng và tự động kế thừa cước GHN (kể cả khi chuyển diện sang `Đổi ý`) tại Bước 4 kiểm định.** Riêng chiều gửi trả ngược hàng không đạt chuẩn từ kho về khách được CSKH thỏa thuận, lưu vết nhật ký CSKH và đóng hoàn tất khi giao xong. | *(Đã chốt đủ luồng vận chuyển GHN chiều hoàn & phạm vi gửi ngược qua CSKH)* |
 | Thanh toán thật | Thống nhất hoàn tiền qua **chuyển khoản ngân hàng** về đủ 3 thông tin tài khoản khách xác nhận (cho cả COD và thanh toán trực tuyến); hệ thống sinh sẵn **mã VietQR** cho kế toán quét chuyển nhanh; **bắt buộc tải lên ảnh chụp màn hình giao dịch** khi xác nhận hoàn tiền và **không cho nhập tay mã giao dịch** (hệ thống tự sinh mã duy nhất `REFUND-<YYYYMMDD>-<RETURN_CODE_SHORT>-<RAND6>`); tự động đồng bộ **Đã trả hàng / Đã hoàn tiền** về đơn hàng gốc khi hoàn đủ 100% đơn. | *(Đã chốt phương án hoàn tiền hiện tại; nếu sau này mở rộng hoàn tự động trực tiếp qua API cổng VNPay/ví điện tử sẽ bổ sung ở giai đoạn nâng cấp)* |
 
 **Phân biệt thời gian lưu và hạn trả:** lưu lịch sử 5 năm không có nghĩa khách được tạo yêu cầu trả sau 5 năm. Hạn gửi yêu cầu vẫn là 7 ngày theo quy tắc đã chốt. Khi đủ 5 năm kể từ khi giải quyết xong cả hàng và tiền thì xóa dữ liệu hồ sơ trả hàng theo phạm vi ở Phần V; không còn để cách xử lý hết hạn ở trạng thái chưa chốt.

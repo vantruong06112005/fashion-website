@@ -223,8 +223,13 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
               and (
                     r.status = :waitingFeedbackStatus
                     or (r.status = :rejectedStatus and r.receivedAt is not null)
+                    or (r.status = iuh.fit.fashionwebsite.enums.ReturnRequestStatus.REFUNDED and r.receivedAt is not null)
                   )
-              and (r.customerRespondedAt is null or r.customerRespondedAt < r.inspectionResultSentAt)
+              and (
+                    r.status = iuh.fit.fashionwebsite.enums.ReturnRequestStatus.REFUNDED
+                    or r.customerRespondedAt is null
+                    or r.customerRespondedAt < r.inspectionResultSentAt
+                  )
               and (r.feedbackReminderSentAt is null or r.dormantReviewNotifiedAt is null)
             """)
     List<ReturnRequest> findCustomerNoResponseCandidates(

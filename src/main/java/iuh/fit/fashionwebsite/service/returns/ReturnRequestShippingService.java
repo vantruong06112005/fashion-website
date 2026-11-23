@@ -5,6 +5,7 @@ import iuh.fit.fashionwebsite.dto.request.ReturnRequestGhnWebhookRequest;
 import iuh.fit.fashionwebsite.dto.request.shipping.GhnOrderCreationRequest;
 import iuh.fit.fashionwebsite.dto.response.ReturnRequestGhnWebhookResponse;
 import iuh.fit.fashionwebsite.dto.response.shipping.GhnOrderDetailResponse;
+import iuh.fit.fashionwebsite.dto.response.shipping.GhnOrderPreviewResponse;
 import iuh.fit.fashionwebsite.dto.response.shipping.GhnOrderResponse;
 import iuh.fit.fashionwebsite.entity.OrderItem;
 import iuh.fit.fashionwebsite.entity.ProductVariant;
@@ -59,6 +60,7 @@ public class ReturnRequestShippingService {
     private static final int DEFAULT_ITEM_WIDTH_CM = 20;
     private static final int DEFAULT_ITEM_HEIGHT_CM = 5;
     private static final long FALLBACK_RETURN_SHIPPING_FEE = 30000L;
+    private static final String FALLBACK_TRACKING_PREFIX = "GHN-RET-DEMO-";
 
     private static final DateTimeFormatter CONTACT_LOG_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
@@ -251,6 +253,59 @@ public class ReturnRequestShippingService {
                     FALLBACK_RETURN_SHIPPING_FEE,
                     Instant.now().plus(3, ChronoUnit.DAYS)
             );
+        }
+    }
+
+    /**
+     * Chức năng: Gọi API GHN {@code /v2/shipping-order/preview} để ước tính cước thu gom chiều hoàn
+     * trước khi tạo vận đơn thật (phục vụ kiểm tra sớm trường hợp phí gửi trả >= giá trị hoàn ở lý do Đổi ý).
+     *
+     * @param ghnRequest Payload đơn thu gom chiều về đã dựng từ phiếu trả hàng.
+     * @param returnCode Mã phiếu trả hàng dùng để ghi log khi fallback.
+     * @return Cước phí dự kiến (VNĐ); trả về mức dự phòng 30.000đ nếu bật {@code fallbackEnabled}.
+     */
+    public long previewReturnPickupFee(GhnOrderCreationRequest ghnRequest, String returnCode) {
+        try {
+            GhnOrderPreviewResponse response = ghnClient.getGhnOrderPreviewResponse(ghnRequest);
+            if (response != null) {
+                return Math.max(0L, response.totalFee());
+            }
+            throw new IllegalStateException("GHN không trả về cước phí dự kiến chiều hoàn.");
+        } catch (Exception ex) {
+            if (!fallbackEnabled) {
+                log.error("Không thể ước tính cước thu gom chiều hoàn GHN cho phiếu {} (fallback tắt): {}",
+                        returnCode, ex.getMessage());
+                throw new AppException(ReturnRequestErrorCode.RETURN_SHIPPING_ORDER_FAILED);
+            }
+            log.warn("GHN API preview không khả dụng cho phiếu {} ({}). Dùng mức cước dự phòng {} VNĐ.",
+                    returnCode, ex.getMessage(), FALLBACK_RETURN_SHIPPING_FEE);
+            return FALLBACK_RETURN_SHIPPING_FEE;
+        }
+    }
+
+    /**
+     * Chức năng: Hủy vận đơn thu gom chiều hoàn trên GHN (nếu có) khi khách hủy phiếu trước lúc bàn giao
+     * hoặc khi nhân viên đóng phiếu quá hạn 7 ngày bàn giao.
+     *
+     * @param trackingCode Mã vận đơn chiều hoàn hiện lưu trên phiếu.
+     * @param returnCode   Mã phiếu trả hàng để ghi nhận log.
+     */
+    public void cancelReturnPickupOrderIfPresent(String trackingCode, String returnCode) {
+        String normalizedCode = trimToNull(trackingCode);
+        if (normalizedCode == null) {
+            return;
+        }
+        if (normalizedCode.startsWith(FALLBACK_TRACKING_PREFIX)) {
+            log.info("Hủy vận đơn mô phỏng chiều hoàn {} của phiếu {} (chế độ fallback).",
+                    normalizedCode, returnCode);
+            return;
+        }
+        try {
+            ghnClient.cancelGhnOrder(normalizedCode);
+            log.info("Đã gửi yêu cầu hủy vận đơn GHN chiều hoàn {} cho phiếu {}.", normalizedCode, returnCode);
+        } catch (Exception ex) {
+            log.warn("Không thể hủy vận đơn chiều hoàn GHN {} của phiếu {}: {}",
+                    normalizedCode, returnCode, ex.getMessage());
         }
     }
 
@@ -502,7 +557,7 @@ public class ReturnRequestShippingService {
                 ? normalized.substring(0, Math.min(normalized.length(), 16))
                 : "RETURN";
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
-        return "GHN-RET-DEMO-" + prefix + "-" + suffix;
+        return FALLBACK_TRACKING_PREFIX + prefix + "-" + suffix;
     }
 
     /**
