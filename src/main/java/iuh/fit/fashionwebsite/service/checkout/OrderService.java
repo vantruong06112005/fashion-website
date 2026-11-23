@@ -165,9 +165,21 @@ public class OrderService {
         BigDecimal shippingFee;
         String trackingCode = null;
         if (isCod) {
-            GhnOrderResponse ghnResponse = ghnService.createGhnOrder(request, orderCode, discountAmount);
-            shippingFee = BigDecimal.valueOf(ghnResponse.totalFee());
-            trackingCode = ghnResponse.orderCode();
+            try {
+                GhnOrderResponse ghnResponse = ghnService.createGhnOrder(request, orderCode, discountAmount);
+                if (ghnResponse == null
+                        || ghnResponse.orderCode() == null
+                        || ghnResponse.orderCode().isBlank()) {
+                    throw new AppException(ErrorCode.CREATE_ORDER_GHN_ERROR);
+                }
+                shippingFee = BigDecimal.valueOf(ghnResponse.totalFee());
+                trackingCode = ghnResponse.orderCode();
+            } catch (AppException exception) {
+                throw exception;
+            } catch (RuntimeException exception) {
+                log.error("Failed to create GHN order for COD checkout", exception);
+                throw new AppException(ErrorCode.CREATE_ORDER_GHN_ERROR);
+            }
         } else {
             shippingFee = BigDecimal.valueOf(ghnService.getGhnOrderPreview(request).totalFee());
         }
@@ -333,10 +345,14 @@ public class OrderService {
      * Cập nhật trạng thái đơn hàng và phát sự kiện OrderStatusChangedEvent để gửi thông báo realtime.
      */
     public OrderResponse updateStatus(Long orderId, OrderStatus status) {
-        Order order = orderRepository.findById(orderId)
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(OrderNotFoundException::new);
-        order.setOrderStatus(status);
-        if (status == OrderStatus.DELIVERED
+
+        validateOrderStatusTransition(order, status);
+
+        if (status == OrderStatus.CANCELLED) {
+            cancelOrder(order);
+        } else if (status == OrderStatus.DELIVERED
                 && order.getPaymentStatus() == PaymentStatus.PENDING_COD) {
             PaymentTransaction transaction = paymentTransactionRepository
                     .findFirstByOrderIdAndPaymentMethodCode(orderId, "FWDEMO1_COD")
@@ -344,12 +360,15 @@ public class OrderService {
                             "Không tìm thấy giao dịch COD của đơn hàng " + order.getOrderCode()));
 
             order.setPaymentStatus(PaymentStatus.PAID);
+            order.setOrderStatus(OrderStatus.DELIVERED);
 
             if (transaction.getStatus() == TransactionStatus.PENDING) {
                 transaction.setStatus(TransactionStatus.SUCCESS);
                 transaction.setPaidAt(LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")));
                 paymentTransactionRepository.save(transaction);
             }
+        } else {
+            order.setOrderStatus(status);
         }
         Order saved = orderRepository.save(order);
 
@@ -362,5 +381,81 @@ public class OrderService {
         }
 
         return orderMapper.toOrderResponse(saved);
+    }
+
+    private void validateOrderStatusTransition(Order order, OrderStatus targetStatus) {
+        OrderStatus currentStatus = order.getOrderStatus();
+
+        if (targetStatus == currentStatus) {
+            throw new AppException(ErrorCode.ORDER_STATUS_NOT_CHANGED);
+        }
+
+        if (currentStatus == OrderStatus.PENDING_PAYMENT) {
+            throw new AppException(ErrorCode.ORDER_PENDING_PAYMENT_CANNOT_BE_UPDATED);
+        }
+
+        if (currentStatus == OrderStatus.DELIVERED
+                || currentStatus == OrderStatus.CANCELLED
+                || currentStatus == OrderStatus.RETURNED) {
+            throw new AppException(ErrorCode.ORDER_ALREADY_FINISHED);
+        }
+
+        if (targetStatus == OrderStatus.PROCESSING
+                || targetStatus == OrderStatus.PENDING_PAYMENT
+                || targetStatus == OrderStatus.RETURNED) {
+            throw new AppException(ErrorCode.ORDER_STATUS_TARGET_NOT_ALLOWED);
+        }
+
+        if (targetStatus == OrderStatus.SHIPPING) {
+            if (currentStatus != OrderStatus.PROCESSING) {
+                throw new AppException(ErrorCode.ORDER_CANNOT_SHIPPING);
+            }
+            if (order.getPaymentStatus() != PaymentStatus.PAID
+                    && order.getPaymentStatus() != PaymentStatus.PENDING_COD) {
+                throw new AppException(ErrorCode.ORDER_PAYMENT_NOT_READY_FOR_SHIPPING);
+            }
+            return;
+        }
+
+        if (targetStatus == OrderStatus.DELIVERED) {
+            if (currentStatus != OrderStatus.SHIPPING) {
+                throw new AppException(ErrorCode.ORDER_CANNOT_DELIVERED);
+            }
+            if (order.getPaymentStatus() != PaymentStatus.PAID
+                    && order.getPaymentStatus() != PaymentStatus.PENDING_COD) {
+                throw new AppException(ErrorCode.ORDER_PAYMENT_NOT_READY_FOR_DELIVERY);
+            }
+            return;
+        }
+
+        if (targetStatus == OrderStatus.CANCELLED) {
+            boolean isCod = order.getPaymentStatus() == PaymentStatus.PENDING_COD;
+            if (!isCod) {
+                throw new AppException(ErrorCode.ORDER_CANCEL_ONLY_COD);
+            }
+            if (currentStatus != OrderStatus.PROCESSING) {
+                throw new AppException(ErrorCode.ORDER_COD_CANCEL_ONLY_PROCESSING);
+            }
+        }
+    }
+
+    private void cancelOrder(Order order) {
+        List<OrderItem> orderItems = orderItemRepository.findAllByOrderId(order.getId());
+        for (OrderItem item : orderItems) {
+            ProductVariant variant = productVariantRepository.findById(
+                            item.getProductVariant().getId())
+                    .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_VARIANT_NOT_FOUND));
+            variant.setStockQuantity(variant.getStockQuantity() + item.getQuantity());
+        }
+
+        PaymentTransaction transaction = paymentTransactionRepository
+                .findFirstByOrderIdAndPaymentMethodCode(order.getId(), "FWDEMO1_COD")
+                .orElseThrow(() -> new IllegalStateException(
+                        "Không tìm thấy giao dịch COD của đơn hàng " + order.getOrderCode()));
+
+        transaction.setStatus(TransactionStatus.FAILED);
+        paymentTransactionRepository.save(transaction);
+        order.setPaymentStatus(PaymentStatus.FAILED);
+        order.setOrderStatus(OrderStatus.CANCELLED);
     }
 }

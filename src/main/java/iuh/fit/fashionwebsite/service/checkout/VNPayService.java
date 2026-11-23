@@ -6,6 +6,8 @@ import iuh.fit.fashionwebsite.enums.OrderStatus;
 import iuh.fit.fashionwebsite.enums.PaymentStatus;
 import iuh.fit.fashionwebsite.enums.TransactionStatus;
 import iuh.fit.fashionwebsite.dto.response.shipping.GhnOrderResponse;
+import iuh.fit.fashionwebsite.exception.AppException;
+import iuh.fit.fashionwebsite.exception.ErrorCode;
 import iuh.fit.fashionwebsite.repository.CartItemRepository;
 import iuh.fit.fashionwebsite.repository.CartRepository;
 import iuh.fit.fashionwebsite.repository.OrderItemRepository;
@@ -28,9 +30,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class VNPayService {
     private final VNPAYConfig vnPayConfig;
     private final PaymentTransactionRepository paymentTransactionRepository;
@@ -63,7 +67,7 @@ public class VNPayService {
         return vnPayConfig.getVnp_PayUrl() + "?" + query + "&vnp_SecureHash=" + signature;
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = AppException.class)
     public Map<String, String> processIpn(Map<String, String> requestParams) {
         Map<String, String> fields = new HashMap<>(requestParams);
         String submittedHash = fields.remove("vnp_SecureHash");
@@ -101,7 +105,18 @@ public class VNPayService {
         }
 
         if (transaction.getStatus() == TransactionStatus.SUCCESS) {
+            Order order = transaction.getOrder();
+            order.setPaymentStatus(PaymentStatus.PAID);
+            order.setOrderStatus(OrderStatus.PROCESSING);
+            paymentTransactionRepository.save(transaction);
             return ipnResponse("00", "Confirm Success");
+        }
+        if (transaction.getStatus() == TransactionStatus.FAILED) {
+            Order order = transaction.getOrder();
+            order.setPaymentStatus(PaymentStatus.FAILED);
+            order.setOrderStatus(OrderStatus.CANCELLED);
+            paymentTransactionRepository.save(transaction);
+            return ipnResponse("02", "Transaction already processed");
         }
         if (transaction.getStatus() != TransactionStatus.PENDING) {
             return ipnResponse("02", "Transaction already processed");
@@ -113,19 +128,35 @@ public class VNPayService {
         transaction.setGatewayResponse(fields.get("vnp_TransactionNo"));
 
         if ("00".equals(responseCode) && "00".equals(transactionStatus)) {
-            List<OrderItem> orderItems = orderItemRepository.findAllByOrderId(order.getId());
-            GhnOrderResponse ghnResponse = ghnService.createGhnOrder(order, orderItems);
-
             transaction.setStatus(TransactionStatus.SUCCESS);
             transaction.setPaidAt(LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")));
             order.setPaymentStatus(PaymentStatus.PAID);
             order.setOrderStatus(OrderStatus.PROCESSING);
-            order.setTrackingCode(ghnResponse.orderCode());
+
+            List<OrderItem> orderItems = orderItemRepository.findAllByOrderId(order.getId());
+            try {
+                GhnOrderResponse ghnResponse = ghnService.createGhnOrder(order, orderItems);
+                if (ghnResponse == null
+                        || ghnResponse.orderCode() == null
+                        || ghnResponse.orderCode().isBlank()) {
+                    throw new IllegalStateException("GHN did not return an order code");
+                }
+                order.setTrackingCode(ghnResponse.orderCode());
+            } catch (RuntimeException exception) {
+                log.error("VNPay payment succeeded but GHN order creation failed for order {}",
+                        order.getOrderCode(), exception);
+                transaction.setStatus(TransactionStatus.FAILED);
+                order.setPaymentStatus(PaymentStatus.FAILED);
+                order.setOrderStatus(OrderStatus.CANCELLED);
+                restock(orderItemRepository.findAllByOrderId(order.getId()));
+                paymentTransactionRepository.save(transaction);
+                throw new AppException(ErrorCode.CREATE_ORDER_GHN_ERROR);
+            }
             clearPurchasedCartItems(order, orderItems);
         } else {
             transaction.setStatus(TransactionStatus.FAILED);
             order.setPaymentStatus(PaymentStatus.FAILED);
-            order.setOrderStatus(OrderStatus.SYSTEM_CANCELED);
+            order.setOrderStatus(OrderStatus.CANCELLED);
             restock(orderItemRepository.findAllByOrderId(order.getId()));
         }
 
@@ -170,11 +201,14 @@ public class VNPayService {
     }
 
     private void restock(List<OrderItem> orderItems) {
+        List<ProductVariant> variants = new java.util.ArrayList<>();
         for (OrderItem item : orderItems) {
             ProductVariant variant = productVariantRepository.findById(
                     item.getProductVariant().getId()).orElseThrow();
             variant.setStockQuantity(variant.getStockQuantity() + item.getQuantity());
+            variants.add(variant);
         }
+        productVariantRepository.saveAll(variants);
     }
 
     private Map<String, String> ipnResponse(String code, String message) {
