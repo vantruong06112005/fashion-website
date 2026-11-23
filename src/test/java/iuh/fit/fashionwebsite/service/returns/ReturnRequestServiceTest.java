@@ -897,6 +897,89 @@ class ReturnRequestServiceTest {
      * @param expected mã lỗi nghiệp vụ {@link ReturnRequestErrorCode} mong đợi
      * @param request dữ liệu đầu vào {@link ReturnRequestCreationRequest} cần kiểm tra
      */
+    @Test
+    void customerActionsPublishInternalNotificationEvents() {
+        // 1. Hủy phiếu
+        var pending = existingPendingRequest(5L);
+        when(returnRequestRepository.findOwnedReturnRequestForUpdate(5L, 7L)).thenReturn(Optional.of(pending));
+        service.cancelReturnRequest(5L);
+
+        ArgumentCaptor<Object> eventCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        var cancelEvent = assertInstanceOf(ReturnRequestStatusChangedEvent.class, eventCaptor.getValue());
+        assertEquals("CUSTOMER_CANCELLED", cancelEvent.action());
+        assertEquals(ReturnRequestStatus.CANCELLED, cancelEvent.status());
+
+        clearInvocations(eventPublisher);
+
+        // 2. Bổ sung STK ngân hàng (chuyển sang WAITING_REFUND)
+        var inspected = existingPendingRequest(6L);
+        inspected.setStatus(ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK);
+        inspected.setInspectedAt(NOW.minusHours(3));
+        inspected.getItems().getFirst().setAcceptedQuantity(2);
+        inspected.setItemsRefundAmount(new BigDecimal("200000"));
+        inspected.setRefundAmount(new BigDecimal("200000"));
+        when(returnRequestRepository.findOwnedReturnRequestForUpdate(6L, 7L)).thenReturn(Optional.of(inspected));
+
+        service.provideBankAccount(6L, ReturnRequestBankAccountRequest.builder()
+                .bankName("Vietcombank")
+                .accountNumber("0123456789")
+                .accountHolderName("NGUYEN VAN A")
+                .build());
+
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        var bankEvent = assertInstanceOf(ReturnRequestStatusChangedEvent.class, eventCaptor.getValue());
+        assertEquals("CUSTOMER_BANK_ACCOUNT_UPDATED", bankEvent.action());
+        assertEquals(ReturnRequestStatus.WAITING_REFUND, bankEvent.status());
+        assertTrue(bankEvent.detailMessage().contains("đủ điều kiện chờ hoàn tiền"));
+
+        clearInvocations(eventPublisher);
+
+        // 3. Khách đồng ý phương án -> WAITING_REFUND
+        var partialAgreed = existingPendingRequest(7L);
+        partialAgreed.setStatus(ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK);
+        partialAgreed.setInspectedAt(NOW.minusHours(2));
+        partialAgreed.getItems().getFirst().setAcceptedQuantity(1);
+        partialAgreed.setItemsRefundAmount(new BigDecimal("180000"));
+        partialAgreed.setReturnShippingFee(new BigDecimal("25000"));
+        partialAgreed.setRefundAmount(new BigDecimal("155000"));
+        partialAgreed.setBankName("Vietcombank");
+        partialAgreed.setAccountNumber("0123456789");
+        partialAgreed.setAccountHolderName("NGUYEN VAN A");
+        when(returnRequestRepository.findOwnedReturnRequestForUpdate(7L, 7L)).thenReturn(Optional.of(partialAgreed));
+
+        service.confirmResolutionPlan(7L, ReturnRequestConfirmPlanRequest.builder()
+                .agreed(true)
+                .customerNote("Đồng ý")
+                .build());
+
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        var confirmEvent = assertInstanceOf(ReturnRequestStatusChangedEvent.class, eventCaptor.getValue());
+        assertEquals("CUSTOMER_PLAN_CONFIRMED", confirmEvent.action());
+        assertEquals(ReturnRequestStatus.WAITING_REFUND, confirmEvent.status());
+
+        clearInvocations(eventPublisher);
+
+        // 4. Khách không đồng ý phương án
+        var partialRejected = existingPendingRequest(8L);
+        partialRejected.setStatus(ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK);
+        partialRejected.setItemsRefundAmount(new BigDecimal("180000"));
+        partialRejected.setReturnShippingFee(new BigDecimal("25000"));
+        partialRejected.setRefundAmount(new BigDecimal("155000"));
+        when(returnRequestRepository.findOwnedReturnRequestForUpdate(8L, 7L)).thenReturn(Optional.of(partialRejected));
+
+        service.confirmResolutionPlan(8L, ReturnRequestConfirmPlanRequest.builder()
+                .agreed(false)
+                .customerNote("Phí ship cao quá")
+                .build());
+
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        var rejectPlanEvent = assertInstanceOf(ReturnRequestStatusChangedEvent.class, eventCaptor.getValue());
+        assertEquals("CUSTOMER_PLAN_REJECTED", rejectPlanEvent.action());
+        assertEquals(ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK, rejectPlanEvent.status());
+        assertTrue(rejectPlanEvent.detailMessage().contains("Phí ship cao quá"));
+    }
+
     private void assertRejected(ReturnRequestErrorCode expected, ReturnRequestCreationRequest request) {
         AppException error = assertThrows(AppException.class, () -> service.createReturnRequest(request));
         assertSame(expected, error.getErrorCode());

@@ -26,6 +26,7 @@ import iuh.fit.fashionwebsite.repository.UserAddressRepository;
 import iuh.fit.fashionwebsite.service.returns.ReturnRequestCreatedEvent;
 import iuh.fit.fashionwebsite.service.returns.ReturnRequestImageService;
 import iuh.fit.fashionwebsite.service.returns.ReturnRequestService;
+import iuh.fit.fashionwebsite.service.returns.ReturnRequestStatusChangedEvent;
 import iuh.fit.fashionwebsite.service.user.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -311,6 +312,12 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
         returnRequest.setResolvedAt(now);
         returnRequest.setCompletedAt(now);
         ReturnRequest savedRequest = returnRequestRepository.save(returnRequest);
+        publishCustomerActionEvent(
+                savedRequest,
+                "CUSTOMER_CANCELLED",
+                "Khách hàng đã chủ động hủy phiếu trả hàng #" + savedRequest.getReturnCode() + ".",
+                now
+        );
         return returnRequestMapper.toReturnRequestResponse(savedRequest);
     }
 
@@ -349,6 +356,12 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
         evaluateAndMarkRefundEligibleIfReady(returnRequest, now);
 
         ReturnRequest savedRequest = returnRequestRepository.save(returnRequest);
+        String message = savedRequest.getStatus() == ReturnRequestStatus.WAITING_REFUND
+                ? "Khách hàng đã cung cấp tài khoản ngân hàng. Phiếu #"
+                + savedRequest.getReturnCode() + " đã đủ điều kiện chờ hoàn tiền."
+                : "Khách hàng đã cập nhật thông tin tài khoản ngân hàng cho phiếu #"
+                + savedRequest.getReturnCode() + ".";
+        publishCustomerActionEvent(savedRequest, "CUSTOMER_BANK_ACCOUNT_UPDATED", message, now);
         return returnRequestMapper.toReturnRequestResponse(savedRequest);
     }
 
@@ -405,6 +418,24 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
         }
 
         ReturnRequest savedRequest = returnRequestRepository.save(returnRequest);
+        String action;
+        String message;
+        if (Boolean.TRUE.equals(request.getAgreed())) {
+            action = "CUSTOMER_PLAN_CONFIRMED";
+            message = savedRequest.getStatus() == ReturnRequestStatus.WAITING_REFUND
+                    ? "Khách hàng đã đồng ý phương án xử lý. Phiếu #"
+                    + savedRequest.getReturnCode() + " đã sẵn sàng hoàn tiền."
+                    : "Khách hàng đã đồng ý phương án xử lý phiếu #"
+                    + savedRequest.getReturnCode() + " (đang chờ bổ sung STK nếu còn thiếu).";
+        } else {
+            action = "CUSTOMER_PLAN_REJECTED";
+            message = (savedRequest.getCustomerNote() != null && !savedRequest.getCustomerNote().isBlank())
+                    ? "Khách hàng không đồng ý phương án xử lý phiếu #"
+                    + savedRequest.getReturnCode() + ". Ghi chú khách: " + savedRequest.getCustomerNote()
+                    : "Khách hàng không đồng ý phương án xử lý phiếu #"
+                    + savedRequest.getReturnCode() + ". Cần CSKH liên hệ trao đổi lại.";
+        }
+        publishCustomerActionEvent(savedRequest, action, message, now);
         return returnRequestMapper.toReturnRequestResponse(savedRequest);
     }
 
@@ -694,6 +725,30 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
             return null;
         }
         return value.trim();
+    }
+
+    /**
+     * Chức năng: Phát sự kiện thay đổi phiếu từ thao tác của khách hàng để module thông báo báo cho nhân viên/kế toán sau khi DB commit.
+     *
+     * @param returnRequest Phiếu trả hàng đã lưu thay đổi.
+     * @param action        Mã hành động nghiệp vụ vừa thực hiện.
+     * @param message       Thông điệp chi tiết cho nhân viên/kế toán.
+     * @param now           Thời điểm phát sinh thao tác.
+     */
+    private void publishCustomerActionEvent(ReturnRequest returnRequest, String action, String message, LocalDateTime now) {
+        if (eventPublisher == null) {
+            return;
+        }
+        Long recipientId = returnRequest.getUser() != null ? returnRequest.getUser().getId() : null;
+        eventPublisher.publishEvent(new ReturnRequestStatusChangedEvent(
+                recipientId,
+                returnRequest.getId(),
+                returnRequest.getReturnCode(),
+                returnRequest.getStatus(),
+                action,
+                message,
+                now
+        ));
     }
 
     /**

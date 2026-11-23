@@ -7,12 +7,16 @@ package iuh.fit.fashionwebsite.repository;
 
 
 import iuh.fit.fashionwebsite.entity.User;
+import iuh.fit.fashionwebsite.enums.RoleUser;
+import iuh.fit.fashionwebsite.enums.StatusUser;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -21,6 +25,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmail(String email);
     boolean existsByUsername(String username);
     boolean existsByEmail(String email);
+    List<User> findByRoleInAndStatusAndDeletedAtIsNull(Collection<RoleUser> roles, StatusUser status);
 
     @Modifying
     @Query("UPDATE User u SET u.avt = :avt WHERE u.id = :id")
