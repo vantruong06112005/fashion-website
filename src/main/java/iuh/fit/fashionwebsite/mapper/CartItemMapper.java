@@ -15,6 +15,7 @@ public interface CartItemMapper {
     @Mapping(target = "sku", source = "productVariant.sku")
     @Mapping(target = "color", source = "productVariant.color")
     @Mapping(target = "size", source = "productVariant.size")
+    @Mapping(target = "originalPrice", source = "productVariant.price")
     @Mapping(target = "unitPrice", source = "productVariant.price")
     @Mapping(target = "subtotal", expression = "java(item.getProductVariant().getPrice().multiply(java.math.BigDecimal.valueOf(item.getQuantity())))")
     @Mapping(target = "stockQuantity", source = "productVariant.stockQuantity")

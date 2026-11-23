@@ -35,3 +35,11 @@ và thêm `imageUrl`, `stockQuantity`, `available` để frontend hiển thị �
 
 `mvnw.cmd test`: có test API quyền/validation và test H2 cho gộp biến thể, tổng tiền, tồn kho,
 ảnh đúng biến thể, sửa/xóa/xóa hết, và ngăn truy cập giỏ người khác.
+
+## Giá khuyến mãi trong giỏ hàng
+
+- Mỗi dòng trả thêm `originalPrice` là giá gốc; `unitPrice` là giá sau ưu đãi PRODUCT tự động hợp lệ của đúng biến thể. `subtotal` và `totalPrice` tính theo giá sau giảm.
+- Backend dùng chung quy tắc ProductPricingService, không cộng dồn các ưu đãi PRODUCT; loại ưu đãi có điều kiện giỏ hàng và kiểm tra lại hiệu lực ở mỗi lần lấy/cập nhật giỏ.
+- Frontend hiển thị giá gốc gạch ngang và giá sau giảm ở giỏ nhanh, giỏ desktop và mobile. Sản phẩm không giảm chỉ hiện một giá.
+- Khi đặt hàng, chụp giá giỏ trước khi trừ tồn kho; OrderItem giữ cả originalPrice/unitPrice. Tổng đơn, giao dịch và số tiền giảm truyền sang GHN COD dùng cùng giá sau ưu đãi, tránh thu lại giá gốc.
+- Trang giỏ bỏ thanh bước 1–2–3 và dùng góc vuông. Chi tiết sản phẩm không còn liên kết giỏ hàng trùng với menu.

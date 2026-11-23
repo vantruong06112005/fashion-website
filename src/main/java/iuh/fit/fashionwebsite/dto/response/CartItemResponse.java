@@ -12,6 +12,7 @@ public class CartItemResponse {
     private String sku;
     private String color;
     private String size;
+    private BigDecimal originalPrice;
     private BigDecimal unitPrice;
     private Integer quantity;
     private BigDecimal subtotal;

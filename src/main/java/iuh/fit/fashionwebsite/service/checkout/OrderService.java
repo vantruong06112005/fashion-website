@@ -2,6 +2,7 @@ package iuh.fit.fashionwebsite.service.checkout;
 
 import iuh.fit.fashionwebsite.dto.request.checkout.OrderCreationRequest;
 import iuh.fit.fashionwebsite.dto.response.checkout.OrderResponse;
+import iuh.fit.fashionwebsite.dto.response.CartItemResponse;
 import iuh.fit.fashionwebsite.dto.response.shipping.GhnOrderResponse;
 import iuh.fit.fashionwebsite.entity.*;
 import iuh.fit.fashionwebsite.enums.OrderStatus;
@@ -154,18 +155,22 @@ public class OrderService {
         }
         // Get subtotal
         List<CartItem> cartItems = user.getCart().getItems();
-        decreaseStock(cartItems);
-        BigDecimal subtotal = cartItems.stream()
-                .map(item -> item.getProductVariant().getPrice()
-                        .multiply(BigDecimal.valueOf(item.getQuantity())))
+        // Capture current product offers before changing stock (including the last unit).
+        var pricedCart = cartService.getMyCart();
+        var prices = pricedCart.getItems().stream()
+                .collect(Collectors.toMap(CartItemResponse::getId, item -> item));
+        BigDecimal originalSubtotal = cartItems.stream()
+                .map(item -> item.getProductVariant().getPrice().multiply(BigDecimal.valueOf(item.getQuantity())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal subtotal = pricedCart.getTotalPrice();
+        decreaseStock(cartItems);
         BigDecimal discountAmount = calculateOrderOfferDiscount(request.getSpecialOfferId(), subtotal);
 
         String orderCode = ghnOrderCodeGenerator.generate();
         BigDecimal shippingFee;
         String trackingCode = null;
         if (isCod) {
-            GhnOrderResponse ghnResponse = ghnService.createGhnOrder(request, orderCode, discountAmount);
+            GhnOrderResponse ghnResponse = ghnService.createGhnOrder(request, orderCode, discountAmount.add(originalSubtotal.subtract(subtotal)));
             shippingFee = BigDecimal.valueOf(ghnResponse.totalFee());
             trackingCode = ghnResponse.orderCode();
         } else {
@@ -201,9 +206,8 @@ public class OrderService {
         // Create order items for each cart item and save them to the database
         List<OrderItem> orderItems = new ArrayList<>();
         for(CartItem item : cartItems) {
-            ProductVariant variant = item.getProductVariant();
-            BigDecimal itemTotal = variant.getPrice()
-                    .multiply(BigDecimal.valueOf(item.getQuantity()));
+            var pricedItem = prices.get(item.getId());
+            BigDecimal itemTotal = pricedItem.getSubtotal();
 
             OrderItem orderItem = OrderItem.builder()
                     .order(savedOrder)
@@ -212,7 +216,7 @@ public class OrderService {
                     .productVariant(item.getProductVariant())
                     .variantInfo(item.getProductVariant().getColor() + " / " + item.getProductVariant().getSize())
                     .originalPrice(item.getProductVariant().getPrice())
-                    .unitPrice(item.getProductVariant().getPrice())
+                    .unitPrice(pricedItem.getUnitPrice())
                     .totalPrice(itemTotal)
                     .build();
 
