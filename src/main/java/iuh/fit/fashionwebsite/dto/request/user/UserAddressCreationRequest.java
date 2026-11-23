@@ -13,19 +13,19 @@ import lombok.*;
 @Builder
 public class UserAddressCreationRequest {
 
-    @NotBlank(message = "Full address cannot be blank")
-    @Size(max = 500, message = "Full address must be less than 500 characters")
+    @NotBlank(message = "Địa chỉ chi tiết không được để trống")
+    @Size(max = 500, message = "Địa chỉ chi tiết không được vượt quá 500 ký tự")
     private String fullAddress;
 
-    @NotBlank(message = "Province name is required")
-    @Size(max = 100, message = "Province name must be less than 100 characters")
+    @NotBlank(message = "Tỉnh / Thành phố không được để trống")
+    @Size(max = 100, message = "Tên tỉnh/thành phố không được vượt quá 100 ký tự")
     private String provinceName;
 
-    @NotBlank(message = "Ward name is required")
-    @Size(max = 100, message = "Ward name must be less than 100 characters")
+    @NotBlank(message = "Phường / Xã không được để trống")
+    @Size(max = 100, message = "Tên phường/xã không được vượt quá 100 ký tự")
     private String wardName;
 
-    @NotNull(message = "Address type is required (HOME, OFFICE, OTHER)")
+    @NotNull(message = "Loại địa chỉ không được để trống")
     private AddressType addressType;
 
     @Builder.Default
