@@ -142,6 +142,13 @@ public class VNPayService {
                     throw new IllegalStateException("GHN did not return an order code");
                 }
                 order.setTrackingCode(ghnResponse.orderCode());
+                if (ghnResponse.expectedDeliveryTime() != null) {
+                    order.setExpectedDeliveryTime(
+                            ghnResponse.expectedDeliveryTime()
+                                    .atZone(ZoneId.of("Asia/Ho_Chi_Minh"))
+                                    .toLocalDateTime()
+                    );
+                }
             } catch (RuntimeException exception) {
                 log.error("VNPay payment succeeded but GHN order creation failed for order {}",
                         order.getOrderCode(), exception);

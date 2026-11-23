@@ -50,6 +50,19 @@ public class ProductPricingService {
         }
     }
 
+    public ProductOfferResponse getBestProductOffer(
+            Long productId,
+            Long variantId,
+            BigDecimal originalPrice
+    ) {
+        if (productId == null || originalPrice == null) {
+            return null;
+        }
+
+        var candidates = offers.findActiveByProductId(productId, LocalDateTime.now());
+        return best(originalPrice, variantId, candidates);
+    }
+
     static ProductOfferResponse best(BigDecimal price, Long variantId, List<SpecialOfferProduct> candidates) {
         if (price == null || price.signum() <= 0) return null;
         ProductOfferResponse best = null;

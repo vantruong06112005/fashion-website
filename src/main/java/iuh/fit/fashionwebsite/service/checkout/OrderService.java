@@ -2,7 +2,8 @@ package iuh.fit.fashionwebsite.service.checkout;
 
 import iuh.fit.fashionwebsite.dto.request.checkout.OrderCreationRequest;
 import iuh.fit.fashionwebsite.dto.response.checkout.OrderResponse;
-import iuh.fit.fashionwebsite.dto.response.CartItemResponse;
+import iuh.fit.fashionwebsite.dto.response.checkout.OrderStatisticsResponse;
+import iuh.fit.fashionwebsite.dto.response.ProductOfferResponse;
 import iuh.fit.fashionwebsite.dto.response.shipping.GhnOrderResponse;
 import iuh.fit.fashionwebsite.entity.*;
 import iuh.fit.fashionwebsite.enums.OrderStatus;
@@ -19,6 +20,7 @@ import iuh.fit.fashionwebsite.exception.user.UserAddressNotFoundException;
 import iuh.fit.fashionwebsite.mapper.OrderMapper;
 import iuh.fit.fashionwebsite.repository.*;
 import iuh.fit.fashionwebsite.service.cart.CartService;
+import iuh.fit.fashionwebsite.service.product.ProductPricingService;
 import iuh.fit.fashionwebsite.service.shipping.GhnOrderCodeGenerator;
 import iuh.fit.fashionwebsite.service.shipping.GhnService;
 import iuh.fit.fashionwebsite.service.user.UserService;
@@ -39,6 +41,8 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -54,8 +58,6 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final UserAddressRepository userAddressRepository;
-    private final CartRepository cartRepository;
-    private final CartItemRepository cartItemRepository;
     private final ProductVariantRepository productVariantRepository;
     private final OrderMapper orderMapper;
     private final UserService userService;
@@ -63,12 +65,191 @@ public class OrderService {
     private final GhnOrderCodeGenerator ghnOrderCodeGenerator;
     private final GhnService ghnService;
     private final SpecialOfferRepository specialOfferRepository;
-    private final CartService cartService;
+    private final ProductPricingService productPricingService;
     private final ApplicationEventPublisher events;
     private final PaymentTransactionRepository paymentTransactionRepository;
     private final VNPayService vnPayService;
+    private final CartService cartService;
 
     private static final int ORDER_PAGE_SIZE = 10;
+
+    @Transactional(readOnly = true)
+    public OrderStatisticsResponse getOrderOverview(LocalDate from, LocalDate to) {
+        List<Order> orders = getOrdersInRange(from, to);
+        long completed = orders.stream().filter(o -> o.getOrderStatus() == OrderStatus.DELIVERED).count();
+        long processing = orders.stream().filter(o ->
+                o.getOrderStatus() == OrderStatus.PROCESSING
+                        || o.getOrderStatus() == OrderStatus.SHIPPING).count();
+        long cancelled = orders.stream().filter(o -> o.getOrderStatus() == OrderStatus.CANCELLED).count();
+        BigDecimal revenue = getDeliveredRevenue(orders);
+        return new OrderStatisticsResponse(orders.size(), revenue, completed, processing, cancelled);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderStatisticsResponse.RevenueResponse getRevenueStatistics(
+            String period, LocalDate from, LocalDate to) {
+        Range range = resolveRange(from, to);
+        String normalizedPeriod = period == null ? "day" : period.toLowerCase();
+        if (!normalizedPeriod.matches("day|month|year")) {
+            throw new IllegalArgumentException("Period phải là day, month hoặc year.");
+        }
+
+        List<Order> delivered = orderRepository
+                .findByDeliveredAtGreaterThanEqualAndDeliveredAtLessThan(
+                        range.from.atStartOfDay(), range.to.plusDays(1).atStartOfDay())
+                .stream()
+                .filter(order -> order.getOrderStatus() == OrderStatus.DELIVERED)
+                .toList();
+
+        Map<String, OrderStatisticsResponse.RevenueResponse.RevenuePoint> grouped = new HashMap<>();
+        LocalDate cursor = switch (normalizedPeriod) {
+            case "month" -> range.from.withDayOfMonth(1);
+            case "year" -> range.from.withDayOfYear(1);
+            default -> range.from;
+        };
+        while (!cursor.isAfter(range.to)) {
+            String key = revenueKey(cursor, normalizedPeriod);
+            grouped.put(key, new OrderStatisticsResponse.RevenueResponse.RevenuePoint(
+                    key, BigDecimal.ZERO, 0));
+            cursor = nextRevenueCursor(cursor, normalizedPeriod);
+        }
+
+        for (Order order : delivered) {
+            LocalDate deliveredDate = order.getDeliveredAt().toLocalDate();
+            if (deliveredDate.isBefore(range.from) || deliveredDate.isAfter(range.to)) {
+                continue;
+            }
+            String key = revenueKey(deliveredDate, normalizedPeriod);
+            OrderStatisticsResponse.RevenueResponse.RevenuePoint old = grouped.get(key);
+            if (old == null) {
+                old = new OrderStatisticsResponse.RevenueResponse.RevenuePoint(
+                        key, BigDecimal.ZERO, 0);
+            }
+            grouped.put(key, new OrderStatisticsResponse.RevenueResponse.RevenuePoint(
+                    key,
+                    old.revenue().add(order.getTotalAmount()),
+                    old.orderCount() + 1));
+        }
+
+        List<OrderStatisticsResponse.RevenueResponse.RevenuePoint> points =
+                grouped.entrySet().stream()
+                        .sorted(Map.Entry.comparingByKey())
+                        .map(Map.Entry::getValue)
+                        .toList();
+        BigDecimal revenue = delivered.stream()
+                .map(Order::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new OrderStatisticsResponse.RevenueResponse(
+                normalizedPeriod, range.from, range.to, revenue, delivered.size(), points);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderStatisticsResponse.StatusResponse getOrderStatusStatistics(
+            LocalDate from, LocalDate to) {
+        List<Order> orders = getOrdersInRange(from, to);
+        Map<OrderStatus, Long> counts = new HashMap<>();
+        for (OrderStatus status : OrderStatus.values()) {
+            counts.put(status, orders.stream()
+                    .filter(order -> order.getOrderStatus() == status).count());
+        }
+        return new OrderStatisticsResponse.StatusResponse(orders.size(), counts);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderStatisticsResponse.PaymentStatusResponse getPaymentStatusStatistics(
+            LocalDate from, LocalDate to) {
+        List<Order> orders = getOrdersInRange(from, to);
+        Map<PaymentStatus, Long> counts = new HashMap<>();
+        for (PaymentStatus status : PaymentStatus.values()) {
+            counts.put(status, orders.stream()
+                    .filter(order -> order.getPaymentStatus() == status).count());
+        }
+        long cod = 0;
+        long vnPay = 0;
+        for (PaymentTransaction transaction : paymentTransactionRepository.findAll()) {
+            if (transaction.getOrder() == null || !orders.contains(transaction.getOrder())) {
+                continue;
+            }
+            if (transaction.getPaymentMethod() == null) {
+                continue;
+            }
+            if ("FWDEMO1_COD".equals(transaction.getPaymentMethod().getCode())) {
+                cod++;
+            } else if ("FWDEMO1_VNPAY".equals(transaction.getPaymentMethod().getCode())) {
+                vnPay++;
+            }
+        }
+        return new OrderStatisticsResponse.PaymentStatusResponse(
+                orders.size(), counts,
+                new OrderStatisticsResponse.PaymentStatusResponse.PaymentMethodCounts(cod, vnPay));
+    }
+
+    @Transactional(readOnly = true)
+    public OrderStatisticsResponse.CancellationRateResponse getCancellationRate(
+            LocalDate from, LocalDate to) {
+        List<Order> orders = getOrdersInRange(from, to);
+        long cancelled = orders.stream()
+                .filter(order -> order.getOrderStatus() == OrderStatus.CANCELLED).count();
+        double rate = orders.isEmpty() ? 0.0
+                : (cancelled * 100.0) / orders.size();
+        return new OrderStatisticsResponse.CancellationRateResponse(
+                orders.size(), cancelled, Math.round(rate * 100.0) / 100.0);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderStatisticsResponse.AverageOrderValueResponse getAverageOrderValue(
+            LocalDate from, LocalDate to) {
+        List<Order> orders = getOrdersInRange(from, to).stream()
+                .filter(order -> order.getOrderStatus() == OrderStatus.DELIVERED)
+                .toList();
+        BigDecimal total = getDeliveredRevenue(orders);
+        BigDecimal average = orders.isEmpty() ? BigDecimal.ZERO
+                : total.divide(BigDecimal.valueOf(orders.size()), 2, RoundingMode.HALF_UP);
+        return new OrderStatisticsResponse.AverageOrderValueResponse(orders.size(), average);
+    }
+
+    private List<Order> getOrdersInRange(LocalDate from, LocalDate to) {
+        Range range = resolveRange(from, to);
+        return orderRepository.findByCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+                range.from.atStartOfDay(), range.to.plusDays(1).atStartOfDay());
+    }
+
+    private BigDecimal getDeliveredRevenue(List<Order> orders) {
+        return orders.stream()
+                .filter(order -> order.getOrderStatus() == OrderStatus.DELIVERED)
+                .map(Order::getTotalAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private Range resolveRange(LocalDate from, LocalDate to) {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        LocalDate effectiveTo = to == null ? today : to;
+        LocalDate effectiveFrom = from == null ? effectiveTo.minusDays(29) : from;
+        if (effectiveFrom.isAfter(effectiveTo)) {
+            throw new IllegalArgumentException("Từ ngày phải trước hoặc bằng đến ngày.");
+        }
+        if (effectiveTo.isAfter(today)) {
+            throw new IllegalArgumentException("Không chọn ngày trong tương lai.");
+        }
+        return new Range(effectiveFrom, effectiveTo);
+    }
+
+    private String revenueKey(LocalDate date, String period) {
+        return switch (period) {
+            case "month" -> YearMonth.from(date).toString();
+            case "year" -> String.valueOf(date.getYear());
+            default -> date.toString();
+        };
+    }
+
+    private LocalDate nextRevenueCursor(LocalDate cursor, String period) {
+        return switch (period) {
+            case "month" -> cursor.plusMonths(1).withDayOfMonth(1);
+            case "year" -> cursor.plusYears(1).withDayOfYear(1);
+            default -> cursor.plusDays(1);
+        };
+    }
+
+    private record Range(LocalDate from, LocalDate to) {}
 
     @Transactional(readOnly = true)
     public Page<OrderResponse> getAllOrders(
@@ -155,23 +336,46 @@ public class OrderService {
         }
         // Get subtotal
         List<CartItem> cartItems = user.getCart().getItems();
-        // Capture current product offers before changing stock (including the last unit).
-        var pricedCart = cartService.getMyCart();
-        var prices = pricedCart.getItems().stream()
-                .collect(Collectors.toMap(CartItemResponse::getId, item -> item));
-        BigDecimal originalSubtotal = cartItems.stream()
-                .map(item -> item.getProductVariant().getPrice().multiply(BigDecimal.valueOf(item.getQuantity())))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal subtotal = pricedCart.getTotalPrice();
+        Map<Long, BigDecimal> pricedItemTotals = new HashMap<>();
+        Map<Long, BigDecimal> pricedItemUnitPrices = new HashMap<>();
+        BigDecimal originalSubtotal = BigDecimal.ZERO;
+        BigDecimal subtotal = BigDecimal.ZERO;
+
+        for (CartItem item : cartItems) {
+            ProductVariant variant = item.getProductVariant();
+            BigDecimal originalPrice = variant.getPrice();
+            ProductOfferResponse offer = productPricingService.getBestProductOffer(
+                    variant.getProduct().getId(),
+                    variant.getId(),
+                    originalPrice
+            );
+            BigDecimal unitPrice = offer == null
+                    ? originalPrice
+                    : offer.getDiscountedPrice();
+            BigDecimal lineTotal = unitPrice.multiply(BigDecimal.valueOf(item.getQuantity()));
+
+            pricedItemUnitPrices.put(item.getId(), unitPrice);
+            pricedItemTotals.put(item.getId(), lineTotal);
+            originalSubtotal = originalSubtotal.add(
+                    originalPrice.multiply(BigDecimal.valueOf(item.getQuantity())));
+            subtotal = subtotal.add(lineTotal);
+        }
         decreaseStock(cartItems);
         BigDecimal discountAmount = calculateOrderOfferDiscount(request.getSpecialOfferId(), subtotal);
+        BigDecimal productDiscountAmount =
+                originalSubtotal.subtract(subtotal).max(BigDecimal.ZERO);
 
         String orderCode = ghnOrderCodeGenerator.generate();
         BigDecimal shippingFee;
         String trackingCode = null;
+        LocalDateTime expectedDeliveryTime = null;
         if (isCod) {
             try {
-                GhnOrderResponse ghnResponse = ghnService.createGhnOrder(request, orderCode, discountAmount);
+                GhnOrderResponse ghnResponse = ghnService.createGhnOrder(
+                        request,
+                        orderCode,
+                        discountAmount.add(productDiscountAmount)
+                );
                 if (ghnResponse == null
                         || ghnResponse.orderCode() == null
                         || ghnResponse.orderCode().isBlank()) {
@@ -179,6 +383,11 @@ public class OrderService {
                 }
                 shippingFee = BigDecimal.valueOf(ghnResponse.totalFee());
                 trackingCode = ghnResponse.orderCode();
+                if (ghnResponse.expectedDeliveryTime() != null) {
+                    expectedDeliveryTime = ghnResponse.expectedDeliveryTime()
+                            .atZone(ZoneId.of("Asia/Ho_Chi_Minh"))
+                            .toLocalDateTime();
+                }
             } catch (AppException exception) {
                 throw exception;
             } catch (RuntimeException exception) {
@@ -207,6 +416,7 @@ public class OrderService {
                 .subtotal(subtotal)
                 .totalAmount(totalAmount)
                 .trackingCode(trackingCode)
+                .expectedDeliveryTime(expectedDeliveryTime)
                 .user(user)
                 .shippingAddress(userAddress.getFullAddress())
                 .shippingProvinceName(userAddress.getProvinceName())
@@ -218,8 +428,8 @@ public class OrderService {
         // Create order items for each cart item and save them to the database
         List<OrderItem> orderItems = new ArrayList<>();
         for(CartItem item : cartItems) {
-            var pricedItem = prices.get(item.getId());
-            BigDecimal itemTotal = pricedItem.getSubtotal();
+            BigDecimal itemTotal = pricedItemTotals.get(item.getId());
+            BigDecimal unitPrice = pricedItemUnitPrices.get(item.getId());
 
             OrderItem orderItem = OrderItem.builder()
                     .order(savedOrder)
@@ -228,7 +438,7 @@ public class OrderService {
                     .productVariant(item.getProductVariant())
                     .variantInfo(item.getProductVariant().getColor() + " / " + item.getProductVariant().getSize())
                     .originalPrice(item.getProductVariant().getPrice())
-                    .unitPrice(pricedItem.getUnitPrice())
+                    .unitPrice(unitPrice)
                     .totalPrice(itemTotal)
                     .build();
 
@@ -258,7 +468,7 @@ public class OrderService {
             paymentTransactionRepository.save(paymentTransaction);
         } else {
             paymentTransactionRepository.save(paymentTransaction);
-            vnPayService.clearPurchasedCartItems(savedOrder, orderItems);
+            cartService.clear();
         }
 
         OrderResponse response = orderMapper.toOrderResponse(savedOrder);

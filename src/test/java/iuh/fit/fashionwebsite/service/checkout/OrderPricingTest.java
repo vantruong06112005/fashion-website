@@ -3,12 +3,14 @@ package iuh.fit.fashionwebsite.service.checkout;
 import iuh.fit.fashionwebsite.dto.request.checkout.OrderCreationRequest;
 import iuh.fit.fashionwebsite.dto.response.CartItemResponse;
 import iuh.fit.fashionwebsite.dto.response.CartResponse;
+import iuh.fit.fashionwebsite.dto.response.ProductOfferResponse;
 import iuh.fit.fashionwebsite.dto.response.checkout.OrderResponse;
 import iuh.fit.fashionwebsite.dto.response.shipping.GhnOrderResponse;
 import iuh.fit.fashionwebsite.entity.*;
 import iuh.fit.fashionwebsite.mapper.OrderMapper;
 import iuh.fit.fashionwebsite.repository.*;
 import iuh.fit.fashionwebsite.service.cart.CartService;
+import iuh.fit.fashionwebsite.service.product.ProductPricingService;
 import iuh.fit.fashionwebsite.service.shipping.GhnOrderCodeGenerator;
 import iuh.fit.fashionwebsite.service.shipping.GhnService;
 import iuh.fit.fashionwebsite.service.user.UserService;
@@ -38,6 +40,7 @@ class OrderPricingTest {
     @Mock GhnService shipping;
     @Mock SpecialOfferRepository offers;
     @Mock CartService cartService;
+    @Mock ProductPricingService productPricingService;
     @Mock ApplicationEventPublisher events;
     @Mock PaymentTransactionRepository transactions;
     @Mock VNPayService vnPay;
@@ -46,7 +49,7 @@ class OrderPricingTest {
     @Test
     void checkoutUsesDiscountedCartPriceForOrderPaymentAndCod() {
         var user = User.builder().id(1L).build();
-        var product = Product.builder().name("Shirt").build();
+        var product = Product.builder().id(1L).name("Shirt").build();
         var variant = ProductVariant.builder().id(2L).product(product).price(new BigDecimal("220000"))
                 .stockQuantity(2).build();
         var item = CartItem.builder().id(3L).productVariant(variant).quantity(2).build();
@@ -56,9 +59,13 @@ class OrderPricingTest {
         when(addresses.findByIdAndUserId(4L, 1L)).thenReturn(Optional.of(new UserAddress()));
         when(methods.findById(5L)).thenReturn(Optional.of(PaymentMethod.builder()
                 .code("FWDEMO1_COD").isActive(true).build()));
-        when(cartService.getMyCart()).thenReturn(CartResponse.builder().totalPrice(new BigDecimal("352000"))
-                .items(List.of(CartItemResponse.builder().id(3L).originalPrice(new BigDecimal("220000"))
-                        .unitPrice(new BigDecimal("176000")).subtotal(new BigDecimal("352000")).build())).build());
+        when(productPricingService.getBestProductOffer(
+                1L, 2L, new BigDecimal("220000")))
+                .thenReturn(ProductOfferResponse.builder()
+                        .discountAmount(new BigDecimal("44000"))
+                        .originalPrice(new BigDecimal("220000"))
+                        .discountedPrice(new BigDecimal("176000"))
+                        .build());
         when(variants.findAllByIdInForUpdate(any())).thenReturn(List.of(variant));
         when(codes.generate()).thenReturn("TEST-ORDER");
         when(shipping.createGhnOrder(eq(request), eq("TEST-ORDER"), any()))

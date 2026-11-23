@@ -91,14 +91,16 @@ public class CartServiceImpl implements CartService {
         return toResponse(cart);
     }
 
-    @Override
+    @Transactional
     public CartResponse clear() {
         User user = userService.getCurrentUserEntity();
-        return cartRepository.findByUserId(user.getId()).map(cart -> {
-            cartItemRepository.deleteAllByCartId(cart.getId());
-            cartItemRepository.flush();
-            return toResponse(cart);
-          }).orElseGet(this::emptyCart);
+        return cartRepository.findByUserId(user.getId())
+                .map(cart -> {
+                    cartItemRepository.deleteAllByCartId(cart.getId());
+                    cart.getItems().clear();
+                    return toResponse(cart);
+                })
+                .orElseGet(this::emptyCart);
     }
 
     // Ghi hành vi giỏ hàng; lỗi theo dõi không được làm hỏng nghiệp vụ giỏ hàng
