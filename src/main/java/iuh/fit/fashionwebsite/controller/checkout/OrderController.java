@@ -4,6 +4,7 @@ import iuh.fit.fashionwebsite.dto.request.OrderStatusUpdateRequest;
 import iuh.fit.fashionwebsite.dto.request.checkout.OrderCreationRequest;
 import iuh.fit.fashionwebsite.dto.response.ApiResponse;
 import iuh.fit.fashionwebsite.dto.response.checkout.OrderResponse;
+import iuh.fit.fashionwebsite.dto.response.checkout.OrderStatisticsResponse;
 import iuh.fit.fashionwebsite.enums.OrderStatus;
 import iuh.fit.fashionwebsite.enums.PaymentStatus;
 import iuh.fit.fashionwebsite.service.checkout.OrderService;
@@ -27,6 +28,61 @@ import java.util.List;
 @RequiredArgsConstructor
 public class OrderController {
     private final OrderService orderService;
+
+    @GetMapping("/statistics/overview")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ApiResponse<OrderStatisticsResponse> getOrderOverview(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ApiResponse.<OrderStatisticsResponse>builder().code(200)
+                .data(orderService.getOrderOverview(from, to)).build();
+    }
+
+    @GetMapping("/statistics/revenue")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ApiResponse<OrderStatisticsResponse.RevenueResponse> getRevenueStatistics(
+            @RequestParam(defaultValue = "day") String period,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ApiResponse.<OrderStatisticsResponse.RevenueResponse>builder().code(200)
+                .data(orderService.getRevenueStatistics(period, from, to)).build();
+    }
+
+    @GetMapping("/statistics/status")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ApiResponse<OrderStatisticsResponse.StatusResponse> getOrderStatusStatistics(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ApiResponse.<OrderStatisticsResponse.StatusResponse>builder().code(200)
+                .data(orderService.getOrderStatusStatistics(from, to)).build();
+    }
+
+    @GetMapping("/statistics/payment-status")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ApiResponse<OrderStatisticsResponse.PaymentStatusResponse> getPaymentStatusStatistics(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ApiResponse.<OrderStatisticsResponse.PaymentStatusResponse>builder().code(200)
+                .data(orderService.getPaymentStatusStatistics(from, to)).build();
+    }
+
+    @GetMapping("/statistics/cancellation-rate")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ApiResponse<OrderStatisticsResponse.CancellationRateResponse> getCancellationRate(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ApiResponse.<OrderStatisticsResponse.CancellationRateResponse>builder().code(200)
+                .data(orderService.getCancellationRate(from, to)).build();
+    }
+
+    @GetMapping("/statistics/average-order-value")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ApiResponse<OrderStatisticsResponse.AverageOrderValueResponse> getAverageOrderValue(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ApiResponse.<OrderStatisticsResponse.AverageOrderValueResponse>builder().code(200)
+                .data(orderService.getAverageOrderValue(from, to)).build();
+    }
 
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
@@ -80,7 +136,7 @@ public class OrderController {
     }
     
     @RequestMapping(value = "/{id}/status", method = {RequestMethod.PATCH, RequestMethod.PUT})
-    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF', 'CUSTOMER')")
     public ApiResponse<OrderResponse> updateOrderStatus(
             @PathVariable @NotNull Long id,
             @Valid @RequestBody OrderStatusUpdateRequest request) {

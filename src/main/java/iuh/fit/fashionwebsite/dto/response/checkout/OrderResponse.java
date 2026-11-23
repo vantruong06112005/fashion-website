@@ -27,10 +27,12 @@ public class OrderResponse {
     private BigDecimal totalAmount;
     private OrderStatus orderStatus;
     private LocalDateTime deliveredAt;
+    private LocalDateTime expectedDeliveryTime;
     private PaymentStatus paymentStatus;
     private String notes;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private List<OrderItemResponse> orderItems;
     private String paymentUrl;
+    private String trackingCode;
 }

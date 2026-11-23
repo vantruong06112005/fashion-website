@@ -5,7 +5,5 @@ public enum PaymentStatus {
     PENDING_COD,
     PAID,
     FAILED,
-    EXPIRED,
-    PARTIALLY_PAID,
     REFUNDED
 }
