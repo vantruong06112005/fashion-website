@@ -619,7 +619,7 @@ public class InitData implements CommandLineRunner {
         o.setOrderStatus(orderStatus);
         o.setDeliveredAt(deliveredAt);
         o.setPaymentStatus(paymentStatus);
-        o.setNotes(notes);
+        o.setNotes(resolveOrderNotes(orderCode, orderStatus, notes));
         o.setCreatedAt(createdAt);
         o.setUpdatedAt(updatedAt);
 
@@ -642,6 +642,24 @@ public class InitData implements CommandLineRunner {
             }
         }
         return new String[]{"Hồ Chí Minh", "Phường Bến Thành"};
+    }
+
+    private String resolveOrderNotes(String orderCode, OrderStatus orderStatus, String rawNotes) {
+        if (rawNotes != null && !rawNotes.trim().startsWith("{")) {
+            return rawNotes;
+        }
+        if (orderStatus == OrderStatus.CANCELLED) {
+            return "Khách hủy đơn để chọn lại mẫu hoặc size khác.";
+        }
+        String[] sampleNotes = {
+                "Giao hàng giờ hành chính, vui lòng gọi điện trước khi tới.",
+                "Nhờ shop kiểm tra kỹ đúng màu và đúng size trước khi đóng gói.",
+                "Nếu mình không kịp nghe máy, shipper vui lòng gửi ở quầy lễ tân hoặc bảo vệ giúp mình.",
+                "Đặt làm quà tặng, nhờ shop đóng gói cẩn thận giúp mình.",
+                "Giao hàng vào buổi chiều hoặc cuối tuần đều được, cảm ơn shop."
+        };
+        int idx = Math.floorMod(orderCode != null ? orderCode.hashCode() : 0, sampleNotes.length);
+        return sampleNotes[idx];
     }
 
     private OrderItem seedOrderItem(String itemKey, Order order, ProductVariant productVariant,
