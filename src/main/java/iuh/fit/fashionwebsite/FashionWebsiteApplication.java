@@ -5,10 +5,11 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 import org.springframework.data.web.config.EnableSpringDataWebSupport;
 
-@EnableJpaAuditing
-@EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO)
+import static org.springframework.data.web.config.EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO;
+
+
 @SpringBootApplication
-@EnableSpringDataWebSupport(pageSerializationMode = EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO)
+@EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO)
 public class FashionWebsiteApplication {
     public static void main(String[] args) {
         SpringApplication.run(FashionWebsiteApplication.class, args);
