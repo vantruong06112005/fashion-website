@@ -2,7 +2,9 @@ package iuh.fit.fashionwebsite.controller.review;
 
 import iuh.fit.fashionwebsite.dto.request.ProductReviewCreationRequest;
 import iuh.fit.fashionwebsite.dto.request.ProductReviewUpdateRequest;
+import iuh.fit.fashionwebsite.dto.request.review.AdminReviewAiSummaryRequest;
 import iuh.fit.fashionwebsite.dto.response.ApiResponse;
+import iuh.fit.fashionwebsite.dto.response.review.AdminReviewStatisticsResponse;
 import iuh.fit.fashionwebsite.dto.response.review.ProductReviewResponse;
 import iuh.fit.fashionwebsite.dto.response.review.ReviewSummaryResponse;
 import iuh.fit.fashionwebsite.dto.response.review.ReviewableOrderItemResponse;
@@ -14,6 +16,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -29,13 +32,43 @@ import java.util.List;
 public class ProductReviewController {
     private final ProductReviewService productReviewService;
 
-    // Lấy danh sách tất cả đánh giá sản phẩm
+    // Lấy danh sách đánh giá sản phẩm (hỗ trợ lọc từ ngày - đến ngày cho Admin)
     @GetMapping
-    public ApiResponse<List<ProductReviewResponse>> getAll() {
+    public ApiResponse<List<ProductReviewResponse>> getAll(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) java.time.LocalDateTime from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) java.time.LocalDateTime to
+    ) {
         return ApiResponse.<List<ProductReviewResponse>>builder()
                 .code(200)
                 .message("Fetched product reviews successfully")
-                .data(productReviewService.getAll())
+                .data(productReviewService.getAll(from, to))
+                .build();
+    }
+
+    // Endpoint thống kê số liệu đánh giá cho Admin
+    @GetMapping("/admin/statistics")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ApiResponse<AdminReviewStatisticsResponse> getAdminStatistics(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) java.time.LocalDateTime from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) java.time.LocalDateTime to
+    ) {
+        return ApiResponse.<AdminReviewStatisticsResponse>builder()
+                .code(200)
+                .message("Fetched admin review statistics successfully")
+                .data(productReviewService.getAdminStatistics(from, to))
+                .build();
+    }
+
+    // Endpoint phân tích & tóm tắt đánh giá bằng AI cho Quản trị viên
+    @PostMapping("/admin/ai-summary")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ApiResponse<String> generateAiSummary(
+            @RequestBody @Valid AdminReviewAiSummaryRequest request
+    ) {
+        return ApiResponse.<String>builder()
+                .code(200)
+                .message("Generated AI review summary successfully")
+                .data(productReviewService.generateAiReviewSummary(request.getPrompt()))
                 .build();
     }
 
