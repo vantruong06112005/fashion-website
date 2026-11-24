@@ -37,6 +37,32 @@ public class ProductPricingService {
         }
     }
 
+    public void enrichCart(List<CartItemResponse> items) {
+        if (items.isEmpty()) return;
+        var ids = items.stream().map(CartItemResponse::getProductId).distinct().toList();
+        var byProduct = offers.findActiveForProducts(ids, LocalDateTime.now()).stream()
+                .collect(Collectors.groupingBy(link -> link.getProduct().getId()));
+        for (var item : items) {
+            var original = item.getOriginalPrice();
+            var offer = best(original, item.getVariantId(), byProduct.getOrDefault(item.getProductId(), List.of()));
+            item.setUnitPrice(offer == null ? original : offer.getDiscountedPrice());
+            item.setSubtotal(item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())));
+        }
+    }
+
+    public ProductOfferResponse getBestProductOffer(
+            Long productId,
+            Long variantId,
+            BigDecimal originalPrice
+    ) {
+        if (productId == null || originalPrice == null) {
+            return null;
+        }
+
+        var candidates = offers.findActiveByProductId(productId, LocalDateTime.now());
+        return best(originalPrice, variantId, candidates);
+    }
+
     static ProductOfferResponse best(BigDecimal price, Long variantId, List<SpecialOfferProduct> candidates) {
         if (price == null || price.signum() <= 0) return null;
         ProductOfferResponse best = null;

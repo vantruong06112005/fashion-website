@@ -20,11 +20,11 @@ import java.time.LocalDate;
 public class UserUpdateRequest {
 
     @Size(min = 6, max = 100,
-            message = "Password must be between 6 and 100 characters")
+            message = "Mật khẩu phải có độ dài từ 6 đến 100 ký tự")
     private String password;
 
     @Size(max = 100,
-            message = "Fullname must be less than 100 characters")
+            message = "Họ và tên không được vượt quá 100 ký tự")
     private String fullname;
 
     private Gender gender;
@@ -33,18 +33,18 @@ public class UserUpdateRequest {
     @ValidDateOfBirth
     private LocalDate dateOfBirth;
 
-    @Email(message = "Invalid email format")
+    @Email(message = "Email không đúng định dạng")
     @Size(max = 100,
-            message = "Email must be less than 100 characters")
+            message = "Email không được vượt quá 100 ký tự")
     private String email;
 
     @Pattern(regexp = "^(0|\\+84)[0-9]{9}$",
-            message = "Phone must be a valid 10-digit Vietnamese phone number")
+            message = "Số điện thoại phải là số điện thoại Việt Nam hợp lệ gồm 10 chữ số (bắt đầu bằng 0 hoặc +84)")
     @Size(max = 20,
-            message = "Phone must be less than 20 characters")
+            message = "Số điện thoại không được vượt quá 20 ký tự")
     private String phone;
 
-    @Size(max = 500, message = "Avatar URL must not exceed 500 characters")
+    @Size(max = 500, message = "Đường dẫn ảnh đại diện không được vượt quá 500 ký tự")
     private String avt;
 
     private RoleUser role;

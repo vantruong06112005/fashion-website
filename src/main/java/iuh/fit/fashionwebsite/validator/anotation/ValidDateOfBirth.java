@@ -22,7 +22,7 @@ public @interface ValidDateOfBirth {
 
     boolean nullable() default true;
 
-    int minAge() default 10;
+    int minAge() default 16;
 
     int maxAge() default 110;
 }

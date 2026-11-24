@@ -93,6 +93,56 @@ public enum ErrorCode implements BaseErrorCode {
             400,
             "error.payment_method_code_duplicate",
             HttpStatus.BAD_REQUEST),
+    ORDER_STATUS_NOT_CHANGED(
+            409,
+            "Trạng thái đơn hàng không thay đổi",
+            HttpStatus.CONFLICT
+    ),
+    ORDER_PENDING_PAYMENT_CANNOT_BE_UPDATED(
+            409,
+            "Đơn hàng đang chờ thanh toán VNPay và không thể cập nhật thủ công",
+            HttpStatus.CONFLICT
+    ),
+    ORDER_ALREADY_FINISHED(
+            409,
+            "Đơn hàng đã kết thúc và không thể thay đổi trạng thái",
+            HttpStatus.CONFLICT
+    ),
+    ORDER_STATUS_TARGET_NOT_ALLOWED(
+            409,
+            "Trạng thái đích không hợp lệ cho cập nhật thủ công",
+            HttpStatus.CONFLICT
+    ),
+    ORDER_CANNOT_SHIPPING(
+            409,
+            "Chỉ đơn hàng đang ở trạng thái PROCESSING mới có thể chuyển sang SHIPPING",
+            HttpStatus.CONFLICT
+    ),
+    ORDER_PAYMENT_NOT_READY_FOR_SHIPPING(
+            409,
+            "Đơn hàng chưa thanh toán hoặc chưa có trạng thái thanh toán hợp lệ để giao hàng",
+            HttpStatus.CONFLICT
+    ),
+    ORDER_CANNOT_DELIVERED(
+            409,
+            "Chỉ đơn hàng đang ở trạng thái SHIPPING mới có thể chuyển sang DELIVERED",
+            HttpStatus.CONFLICT
+    ),
+    ORDER_PAYMENT_NOT_READY_FOR_DELIVERY(
+            409,
+            "Đơn hàng chưa thanh toán hoặc chưa có trạng thái thanh toán hợp lệ để xác nhận đã giao",
+            HttpStatus.CONFLICT
+    ),
+    ORDER_CANCEL_ONLY_COD(
+            409,
+            "Chỉ đơn hàng thanh toán COD mới có thể được hủy",
+            HttpStatus.CONFLICT
+    ),
+    ORDER_COD_CANCEL_ONLY_PROCESSING(
+            409,
+            "Chỉ đơn COD đang ở trạng thái PROCESSING mới có thể hủy",
+            HttpStatus.CONFLICT
+    ),
     ADDRESS_NOT_FOUND(
             404,
             "error.address_not_found",
@@ -191,6 +241,11 @@ public enum ErrorCode implements BaseErrorCode {
     EMAIL_SEND_FAILED(
             500,
             "error.email_send_failed",
+            HttpStatus.INTERNAL_SERVER_ERROR
+    ),
+    CREATE_ORDER_GHN_ERROR(
+            500,
+            "Không thể tạo đơn vận chuyển GHN",
             HttpStatus.INTERNAL_SERVER_ERROR
     ),
 

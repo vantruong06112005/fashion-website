@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import jakarta.persistence.LockModeType;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,6 +27,16 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
     long findMaxOrderCodeSequence();
 
     List<Order> findByUserIdOrderByCreatedAtDesc(Long userId);
+
+    List<Order> findByCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+            LocalDateTime from, LocalDateTime to);
+
+    List<Order> findByDeliveredAtGreaterThanEqualAndDeliveredAtLessThan(
+            LocalDateTime from, LocalDateTime to);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Order o where o.id = :orderId")
+    Optional<Order> findByIdForUpdate(@Param("orderId") Long orderId);
 
     // Khóa đơn đến khi tạo phiếu xong, tránh hai yêu cầu cùng dùng số lượng còn lại.
     @Lock(LockModeType.PESSIMISTIC_WRITE)

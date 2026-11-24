@@ -18,6 +18,7 @@ import iuh.fit.fashionwebsite.repository.CartRepository;
 import iuh.fit.fashionwebsite.repository.ProductVariantRepository;
 import iuh.fit.fashionwebsite.service.user.UserBehaviorService;
 import iuh.fit.fashionwebsite.service.user.UserService;
+import iuh.fit.fashionwebsite.service.product.ProductPricingService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -36,6 +37,7 @@ public class CartServiceImpl implements CartService {
     private final UserService userService;
     private final CartItemMapper itemMapper;
     private final UserBehaviorService behaviorService;
+    private final ProductPricingService pricingService;
 
     @Override
     @Transactional(readOnly = true)
@@ -89,14 +91,16 @@ public class CartServiceImpl implements CartService {
         return toResponse(cart);
     }
 
-    @Override
+    @Transactional
     public CartResponse clear() {
         User user = userService.getCurrentUserEntity();
-        return cartRepository.findByUserId(user.getId()).map(cart -> {
-            cartItemRepository.deleteAllByCartId(cart.getId());
-            cartItemRepository.flush();
-            return toResponse(cart);
-          }).orElseGet(this::emptyCart);
+        return cartRepository.findByUserId(user.getId())
+                .map(cart -> {
+                    cartItemRepository.deleteAllByCartId(cart.getId());
+                    cart.getItems().clear();
+                    return toResponse(cart);
+                })
+                .orElseGet(this::emptyCart);
     }
 
     // Ghi hành vi giỏ hàng; lỗi theo dõi không được làm hỏng nghiệp vụ giỏ hàng
@@ -138,6 +142,7 @@ public class CartServiceImpl implements CartService {
     private CartResponse toResponse(Cart cart) {
         List<CartItemResponse> items = cartItemRepository.findAllByCartId(cart.getId()).stream()
                 .map(itemMapper::toResponse).toList();
+        pricingService.enrichCart(items);
         int totalQuantity = items.stream().mapToInt(CartItemResponse::getQuantity).sum();
         BigDecimal totalPrice = items.stream().map(CartItemResponse::getSubtotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
