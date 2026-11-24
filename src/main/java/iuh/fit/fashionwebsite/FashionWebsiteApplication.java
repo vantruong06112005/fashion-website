@@ -7,9 +7,10 @@ import org.springframework.data.web.config.EnableSpringDataWebSupport;
 
 import static org.springframework.data.web.config.EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO;
 
-
-@SpringBootApplication
+@EnableJpaAuditing
 @EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO)
+@SpringBootApplication
+
 public class FashionWebsiteApplication {
     public static void main(String[] args) {
         SpringApplication.run(FashionWebsiteApplication.class, args);
