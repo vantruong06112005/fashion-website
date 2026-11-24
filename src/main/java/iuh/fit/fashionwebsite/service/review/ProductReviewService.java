@@ -2,6 +2,7 @@ package iuh.fit.fashionwebsite.service.review;
 
 import iuh.fit.fashionwebsite.dto.request.ProductReviewCreationRequest;
 import iuh.fit.fashionwebsite.dto.request.ProductReviewUpdateRequest;
+import iuh.fit.fashionwebsite.dto.response.review.AdminReviewStatisticsResponse;
 import iuh.fit.fashionwebsite.dto.response.review.ProductReviewResponse;
 import iuh.fit.fashionwebsite.dto.response.review.ReviewSummaryResponse;
 import iuh.fit.fashionwebsite.dto.response.review.ReviewableOrderItemResponse;
@@ -25,6 +26,7 @@ import iuh.fit.fashionwebsite.repository.ProductRepository;
 import iuh.fit.fashionwebsite.repository.ProductReviewRepository;
 import iuh.fit.fashionwebsite.repository.UserRepository;
 import iuh.fit.fashionwebsite.service.user.UserService;
+import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -55,6 +57,7 @@ public class ProductReviewService {
     private final ProductReviewMapper productReviewMapper;
     private final OrderItemRepository orderItemRepository;
     private final UserRepository userRepository;
+    private ChatClient chatClient;
 
     public ProductReviewService(ProductReviewRepository productReviewRepository, ProductRepository productRepository,
                                 UserService userService, ProductReviewMapper productReviewMapper) {
@@ -79,13 +82,124 @@ public class ProductReviewService {
         this.userRepository = userRepository;
     }
 
+    @Autowired(required = false)
+    public void setChatClient(ChatClient chatClient) {
+        this.chatClient = chatClient;
+    }
+
+    /**
+     * Dùng AI (Gemini qua Spring AI) để tóm tắt & phân tích các phản hồi đánh giá theo yêu cầu của Quản trị viên
+     */
+    public String generateAiReviewSummary(String prompt) {
+        if (chatClient == null) {
+            throw new AppException(ErrorCode.AI_UNAVAILABLE);
+        }
+        try {
+            String answer = chatClient.prompt()
+                    .system("""
+                        Bạn là Trợ lý Phân tích và Quản lý Đánh giá Chất lượng của Fashion Website.
+                        Nhiệm vụ của bạn là nhận dữ liệu thống kê và các trích đoạn phản hồi của khách hàng,
+                        sau đó đưa ra báo cáo tổng hợp súc tích, khách quan, chuyên nghiệp bằng tiếng Việt
+                        theo đúng dàn ý yêu cầu.
+                        """)
+                    .user(prompt.trim())
+                    .call()
+                    .content();
+
+            if (answer == null || answer.isBlank()) {
+                throw new AppException(ErrorCode.AI_UNAVAILABLE);
+            }
+            return answer.trim();
+        } catch (AppException ae) {
+            throw ae;
+        } catch (Exception e) {
+            throw new AppException(ErrorCode.AI_UNAVAILABLE);
+        }
+    }
+
+    // Lấy tất cả đánh giá sản phẩm (hỗ trợ lọc theo khoảng ngày nếu có)
+    @Transactional(readOnly = true)
+    public List<ProductReviewResponse> getAll(LocalDateTime from, LocalDateTime to) {
+        List<ProductReview> reviews = (from != null || to != null)
+                ? productReviewRepository.findAllByCreatedAtBetween(from, to)
+                : productReviewRepository.findAll();
+
+        return reviews.stream()
+                .map(productReviewMapper::toProductReviewResponse)
+                .toList();
+    }
+
+    // Thống kê tổng hợp số liệu đánh giá cho Admin trong một khoảng thời gian
+    @Transactional(readOnly = true)
+    public AdminReviewStatisticsResponse getAdminStatistics(LocalDateTime from, LocalDateTime to) {
+        List<ProductReview> reviews = (from != null || to != null)
+                ? productReviewRepository.findAllByCreatedAtBetween(from, to)
+                : productReviewRepository.findAll();
+
+        long total = reviews.size();
+        if (total == 0) {
+            Map<Integer, Long> emptyMap = new TreeMap<>();
+            for (int i = 1; i <= 5; i++) emptyMap.put(i, 0L);
+            return AdminReviewStatisticsResponse.builder()
+                    .averageRating(0.0)
+                    .totalReviews(0L)
+                    .verifiedCount(0L)
+                    .withImagesCount(0L)
+                    .positiveCount(0L)
+                    .neutralCount(0L)
+                    .negativeCount(0L)
+                    .countByStar(emptyMap)
+                    .build();
+        }
+
+        Map<Integer, Long> countByStar = new TreeMap<>();
+        for (int i = 1; i <= 5; i++) countByStar.put(i, 0L);
+
+        double sumRating = 0;
+        long verifiedCount = 0;
+        long withImagesCount = 0;
+        long positiveCount = 0;
+        long neutralCount = 0;
+        long negativeCount = 0;
+
+        for (ProductReview r : reviews) {
+            int rating = Math.max(1, Math.min(5, r.getRating() != null ? r.getRating() : 5));
+            countByStar.put(rating, countByStar.get(rating) + 1);
+            sumRating += rating;
+
+            if (r.getOrderItem() != null && r.getOrderItem().getId() != null) {
+                verifiedCount++;
+            }
+            if (r.getImages() != null && !r.getImages().isEmpty()) {
+                withImagesCount++;
+            }
+            if (rating >= 4) {
+                positiveCount++;
+            } else if (rating == 3) {
+                neutralCount++;
+            } else {
+                negativeCount++;
+            }
+        }
+
+        double avg = Math.round((sumRating / total) * 10.0) / 10.0;
+
+        return AdminReviewStatisticsResponse.builder()
+                .averageRating(avg)
+                .totalReviews(total)
+                .verifiedCount(verifiedCount)
+                .withImagesCount(withImagesCount)
+                .positiveCount(positiveCount)
+                .neutralCount(neutralCount)
+                .negativeCount(negativeCount)
+                .countByStar(countByStar)
+                .build();
+    }
+
     // Lấy tất cả đánh giá sản phẩm
     @Transactional(readOnly = true)
     public List<ProductReviewResponse> getAll() {
-        return productReviewRepository.findAll()
-                .stream()
-                .map(productReviewMapper::toProductReviewResponse)
-                .toList();
+        return getAll(null, null);
     }
 
     // Lấy 1 đánh giá theo ID, ném ProductRevNotFoundException nếu không tồn tại

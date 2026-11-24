@@ -49,6 +49,12 @@ public interface ProductReviewRepository extends JpaRepository<ProductReview, Lo
     List<OrderItem> findDeliveredOrderItemsForReview(@Param("userId") Long userId,
                                                      @Param("orderId") Long orderId);
 
+    // Lấy tất cả đánh giá trong khoảng thời gian có kèm user và orderItem (cho Admin)
+    @EntityGraph(attributePaths = {"user", "orderItem", "images"})
+    @Query("SELECT r FROM ProductReview r WHERE (:from IS NULL OR r.createdAt >= :from) AND (:to IS NULL OR r.createdAt <= :to) ORDER BY r.createdAt DESC")
+    List<ProductReview> findAllByCreatedAtBetween(@Param("from") java.time.LocalDateTime from,
+                                                  @Param("to") java.time.LocalDateTime to);
+
     // Kiểm tra người dùng đã đánh giá sản phẩm này chưa, dùng để chặn đánh giá trùng
     boolean existsByUserIdAndProductId(Long userId, Long productId);
 

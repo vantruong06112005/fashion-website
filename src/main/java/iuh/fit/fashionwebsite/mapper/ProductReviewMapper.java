@@ -22,6 +22,7 @@ public interface ProductReviewMapper {
     @Mapping(target = "userName", source = "user.username")
     @Mapping(target = "fullName", source = "user.fullname")
     @Mapping(target = "productId", source = "product.id")
+    @Mapping(target = "productName", source = "product.name")
     @Mapping(target = "orderItemId", source = "orderItem.id")
     @Mapping(target = "variantInfo", source = "orderItem.variantInfo")
     @Mapping(target = "verifiedPurchase", expression = "java(productReview.getOrderItem() != null && productReview.getOrderItem().getId() != null)")
