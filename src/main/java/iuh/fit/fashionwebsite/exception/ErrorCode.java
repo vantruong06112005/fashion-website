@@ -265,6 +265,36 @@ public enum ErrorCode implements BaseErrorCode {
             429,
             "error.reset_password_cooldown",
             HttpStatus.TOO_MANY_REQUESTS
+    ),
+    VOUCHER_NOT_FOUND(
+            404,
+            "Mã giảm giá không tồn tại",
+            HttpStatus.NOT_FOUND
+    ),
+    VOUCHER_INVALID_OR_EXPIRED(
+            400,
+            "Mã giảm giá không hợp lệ hoặc đã hết hạn",
+            HttpStatus.BAD_REQUEST
+    ),
+    VOUCHER_OUT_OF_STOCK(
+            400,
+            "Mã giảm giá đã hết lượt sử dụng",
+            HttpStatus.BAD_REQUEST
+    ),
+    VOUCHER_MIN_ORDER_NOT_MET(
+            400,
+            "Đơn hàng chưa đạt giá trị tối thiểu để áp dụng mã giảm giá này",
+            HttpStatus.BAD_REQUEST
+    ),
+    VOUCHER_USER_MAX_USES_REACHED(
+            400,
+            "Bạn đã sử dụng hết số lần cho phép của mã giảm giá này",
+            HttpStatus.BAD_REQUEST
+    ),
+    VOUCHER_CODE_DUPLICATE(
+            409,
+            "Mã giảm giá đã tồn tại trong hệ thống",
+            HttpStatus.CONFLICT
     );
     private final int code;
     private final String message;

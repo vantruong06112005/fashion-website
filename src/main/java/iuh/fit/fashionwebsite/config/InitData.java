@@ -63,6 +63,7 @@ public class InitData implements CommandLineRunner {
     private final ProductReviewImageRepository productReviewImageRepository;
     private final NotificationRepository notificationRepository;
     private final ChatMessageRepository chatMessageRepository;
+    private final VoucherRepository voucherRepository;
     private final PasswordEncoder passwordEncoder;
     private final EntityManager entityManager;
 
@@ -162,11 +163,121 @@ public class InitData implements CommandLineRunner {
         seedAllReturnRequestHolidays();
         entityManager.flush();
 
+        seedAllVouchers();
+        entityManager.flush();
+
         seedRealtimeNotificationsAndChat();
         entityManager.flush();
 
         auditUnseededRecordsMissingFields();
         log.info("InitData completed successfully.");
+    }
+
+    private Voucher seedVoucher(String code, String name, String description,
+                                DiscountType discountType, BigDecimal discountValue,
+                                BigDecimal maxDiscountAmount, BigDecimal minOrderAmount,
+                                Integer totalQuantity, Integer usedQuantity, Integer maxUsesPerUser,
+                                LocalDateTime startDate, LocalDateTime endDate, VoucherStatus status,
+                                LocalDateTime createdAt, LocalDateTime updatedAt) {
+        Voucher voucher = voucherRepository.findByCodeIgnoreCase(code)
+                .orElse(new Voucher());
+        voucher.setCode(code.toUpperCase());
+        voucher.setName(name);
+        voucher.setDescription(description);
+        voucher.setDiscountType(discountType);
+        voucher.setDiscountValue(discountValue);
+        voucher.setMaxDiscountAmount(maxDiscountAmount);
+        voucher.setMinOrderAmount(minOrderAmount != null ? minOrderAmount : BigDecimal.ZERO);
+        voucher.setTotalQuantity(totalQuantity);
+        voucher.setUsedQuantity(usedQuantity != null ? usedQuantity : 0);
+        voucher.setMaxUsesPerUser(maxUsesPerUser != null ? maxUsesPerUser : 1);
+        voucher.setStartDate(startDate);
+        voucher.setEndDate(endDate);
+        voucher.setStatus(status != null ? status : VoucherStatus.ACTIVE);
+        voucher.setCreatedAt(createdAt);
+        voucher.setUpdatedAt(updatedAt);
+
+        Voucher saved = voucherRepository.save(voucher);
+        trackSeeded(saved, saved.getId());
+        return saved;
+    }
+
+    private void seedAllVouchers() {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime oneYearLater = now.plusYears(1);
+        LocalDateTime sixMonthsAgo = now.minusMonths(6);
+
+        seedVoucher(
+                "WELCOME50K",
+                "Ưu đãi chào mừng khách hàng mới",
+                "Giảm ngay 50.000đ cho đơn hàng thời trang từ 300.000đ khi mua sắm tại cửa hàng.",
+                DiscountType.FIXED_AMOUNT,
+                new BigDecimal("50000"),
+                null,
+                new BigDecimal("300000"),
+                200,
+                15,
+                1,
+                sixMonthsAgo,
+                oneYearLater,
+                VoucherStatus.ACTIVE,
+                sixMonthsAgo,
+                sixMonthsAgo
+        );
+
+        seedVoucher(
+                "FASHION10",
+                "Voucher giảm 10% bộ sưu tập mới",
+                "Giảm 10% tối đa 100.000đ cho mọi đơn hàng từ 250.000đ.",
+                DiscountType.PERCENTAGE,
+                new BigDecimal("10"),
+                new BigDecimal("100000"),
+                new BigDecimal("250000"),
+                500,
+                42,
+                2,
+                sixMonthsAgo,
+                oneYearLater,
+                VoucherStatus.ACTIVE,
+                sixMonthsAgo,
+                sixMonthsAgo
+        );
+
+        seedVoucher(
+                "BIGSALE20",
+                "Đại tiệc thời trang giảm 20%",
+                "Giảm 20% tối đa 150.000đ áp dụng cho đơn hàng từ 500.000đ.",
+                DiscountType.PERCENTAGE,
+                new BigDecimal("20"),
+                new BigDecimal("150000"),
+                new BigDecimal("500000"),
+                100,
+                5,
+                1,
+                sixMonthsAgo,
+                oneYearLater,
+                VoucherStatus.ACTIVE,
+                sixMonthsAgo,
+                sixMonthsAgo
+        );
+
+        seedVoucher(
+                "FREESHIP30K",
+                "Hỗ trợ phí vận chuyển 30K",
+                "Giảm ngay 30.000đ cho đơn hàng từ 200.000đ.",
+                DiscountType.FIXED_AMOUNT,
+                new BigDecimal("30000"),
+                null,
+                new BigDecimal("200000"),
+                300,
+                88,
+                3,
+                sixMonthsAgo,
+                oneYearLater,
+                VoucherStatus.ACTIVE,
+                sixMonthsAgo,
+                sixMonthsAgo
+        );
     }
 
     private void seedRealtimeNotificationsAndChat() {
