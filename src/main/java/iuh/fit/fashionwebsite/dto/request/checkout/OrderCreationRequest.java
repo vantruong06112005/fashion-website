@@ -21,5 +21,7 @@ public class OrderCreationRequest {
     @Positive
     private Long specialOfferId;
 
+    private String voucherCode;
+
     private String notes;
 }
