@@ -76,12 +76,14 @@ public class Order extends BaseEntity {
     @Column(name = "delivered_at")
     private LocalDateTime deliveredAt;
 
+    @Column(name = "expected_delivery_time")
+    private LocalDateTime expectedDeliveryTime;
+
     public void setOrderStatus(OrderStatus orderStatus) {
         this.orderStatus = orderStatus;
         recordDeliveryTime();
     }
 
-    @PrePersist
     void recordDeliveryTime() {
         if (orderStatus == OrderStatus.DELIVERED && deliveredAt == null) {
             deliveredAt = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"));
