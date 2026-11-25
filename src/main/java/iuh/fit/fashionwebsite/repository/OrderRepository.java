@@ -28,6 +28,8 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
 
     List<Order> findByUserIdOrderByCreatedAtDesc(Long userId);
 
+    boolean existsByUserId(Long userId);
+
     List<Order> findByCreatedAtGreaterThanEqualAndCreatedAtLessThan(
             LocalDateTime from, LocalDateTime to);
 

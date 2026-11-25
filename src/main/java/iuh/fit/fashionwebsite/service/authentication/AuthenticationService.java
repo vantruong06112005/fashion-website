@@ -31,6 +31,7 @@ import iuh.fit.fashionwebsite.repository.PasswordResetTokenRepository;
 import iuh.fit.fashionwebsite.repository.UserRepository;
 import iuh.fit.fashionwebsite.service.cloudinary.CloudinaryService;
 import iuh.fit.fashionwebsite.service.email.EmailService;
+import iuh.fit.fashionwebsite.service.voucher.VoucherService;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.NonFinal;
 import lombok.extern.slf4j.Slf4j;
@@ -83,6 +84,7 @@ public class AuthenticationService {
     private final PasswordEncoder passwordEncoder;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final EmailService emailService;
+    private final VoucherService voucherService;
 
     private static final String LOWER = "abcdefghjkmnpqrstuvwxyz";
     private static final String UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -369,9 +371,10 @@ public class AuthenticationService {
             user.setAvt(request.getAvt());
         }
 
-        return userMapper.toUserResponse(
-                userRepository.save(user)
-        );
+        User savedUser = userRepository.save(user);
+        voucherService.grantWelcomeVoucher(savedUser);
+
+        return userMapper.toUserResponse(savedUser);
     }
 
     public void forgotPassword(ForgotPasswordRequest request) {
@@ -549,7 +552,9 @@ public class AuthenticationService {
                 .role(RoleUser.CUSTOMER)
                 .status(StatusUser.ACTIVE)
                 .build();
-        return userRepository.save(newUser);
+        User savedUser = userRepository.save(newUser);
+        voucherService.grantWelcomeVoucher(savedUser);
+        return savedUser;
     }
 
     private String generateRandomPassword() {

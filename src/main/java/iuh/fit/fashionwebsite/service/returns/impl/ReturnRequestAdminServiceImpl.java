@@ -13,8 +13,10 @@ import iuh.fit.fashionwebsite.dto.request.ReturnRequestRefundRequest;
 import iuh.fit.fashionwebsite.dto.request.ReturnRequestRejectRequest;
 import iuh.fit.fashionwebsite.dto.request.ReturnRequestRestockItemRequest;
 import iuh.fit.fashionwebsite.dto.request.ReturnRequestRestockRequest;
+import iuh.fit.fashionwebsite.dto.request.shipping.GhnOrderCreationRequest;
 import iuh.fit.fashionwebsite.dto.response.ReturnRequestHolidayResponse;
 import iuh.fit.fashionwebsite.dto.response.ReturnRequestResponse;
+import iuh.fit.fashionwebsite.dto.response.shipping.GhnOrderResponse;
 import iuh.fit.fashionwebsite.entity.Order;
 import iuh.fit.fashionwebsite.entity.OrderItem;
 import iuh.fit.fashionwebsite.entity.PaymentMethod;
@@ -24,7 +26,11 @@ import iuh.fit.fashionwebsite.entity.ReturnRequest;
 import iuh.fit.fashionwebsite.entity.ReturnRequestHoliday;
 import iuh.fit.fashionwebsite.entity.ReturnRequestItem;
 import iuh.fit.fashionwebsite.entity.User;
+import iuh.fit.fashionwebsite.enums.OrderStatus;
+import iuh.fit.fashionwebsite.enums.PaymentStatus;
 import iuh.fit.fashionwebsite.enums.ReturnRequestStatus;
+import iuh.fit.fashionwebsite.enums.RoleUser;
+import iuh.fit.fashionwebsite.enums.ShippingProvider;
 import iuh.fit.fashionwebsite.enums.TransactionStatus;
 import iuh.fit.fashionwebsite.event.StockChangedEvent;
 import iuh.fit.fashionwebsite.exception.AppException;
@@ -38,6 +44,8 @@ import iuh.fit.fashionwebsite.repository.ReturnRequestItemRepository;
 import iuh.fit.fashionwebsite.repository.ReturnRequestRepository;
 import iuh.fit.fashionwebsite.service.returns.ReturnRefundCalculator;
 import iuh.fit.fashionwebsite.service.returns.ReturnRequestAdminService;
+import iuh.fit.fashionwebsite.service.returns.ReturnRequestImageService;
+import iuh.fit.fashionwebsite.service.returns.ReturnRequestShippingService;
 import iuh.fit.fashionwebsite.service.returns.ReturnRequestStatusChangedEvent;
 import iuh.fit.fashionwebsite.service.user.UserService;
 import lombok.RequiredArgsConstructor;
@@ -46,10 +54,13 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -58,6 +69,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -73,6 +85,9 @@ import java.util.function.Function;
 public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService {
 
     private static final DateTimeFormatter CONTACT_LOG_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    private static final DateTimeFormatter REFUND_TXN_DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd");
+    private static final String REFUND_TXN_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final ReturnRequestRepository returnRequestRepository;
     private final ReturnRequestItemRepository returnRequestItemRepository;
@@ -82,6 +97,9 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
     private final PaymentMethodRepository paymentMethodRepository;
     private final ReturnRequestMapper returnRequestMapper;
     private final ReturnRefundCalculator returnRefundCalculator;
+    private final ReturnRequestShippingService returnRequestShippingService;
+    private final ReturnRequestImageService returnRequestImageService;
+    private final TransactionTemplate transactionTemplate;
     private final UserService userService;
     private final Clock returnRequestClock;
     private final ApplicationEventPublisher eventPublisher;
@@ -123,39 +141,137 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
     }
 
     /**
-     * Chức năng (Bước 2): Thẩm định và phê duyệt phiếu trả hàng, chuyển sang trạng thái chờ nhận hàng trả
-     * đồng thời thiết lập hạn bàn giao 7 ngày lịch kể từ thời điểm duyệt.
+     * Chức năng (Bước 2): Thẩm định và phê duyệt phiếu trả hàng theo quy trình 3 pha an toàn giao dịch:
+     * (1) Đọc nhanh kiểm tra trạng thái &amp; dựng payload GHN (không giữ khóa ghi);
+     * (2) Gọi HTTP tạo đơn thu gom chiều về GHN bên ngoài transaction (trừ khi nhân viên chọn bỏ qua GHN);
+     * (3) Mở transaction ngắn giữ khóa bi quan {@code PESSIMISTIC_WRITE} để xác minh lại trạng thái, lưu mã vận đơn,
+     * ghi nhận phí ship dự kiến theo lý do, đặt hạn bàn giao 7 ngày và phát sự kiện thông báo.
      *
      * @param id      Mã ID phiếu trả hàng cần duyệt.
-     * @param request DTO chứa hướng dẫn đóng gói/gửi hàng gửi kèm cho khách (tùy chọn).
-     * @return {@link ReturnRequestResponse} phiếu đã duyệt kèm {@code approvedAt} và {@code handoverDeadline}.
+     * @param request DTO chứa hướng dẫn bàn giao và cờ {@code autoCreateShippingOrder} (mặc định {@code true}).
+     * @return {@link ReturnRequestResponse} phiếu đã duyệt kèm {@code approvedAt}, {@code handoverDeadline} và thông tin vận đơn chiều hoàn (nếu có).
      */
     @Override
-    @Transactional
     public ReturnRequestResponse approveReturnRequest(Long id, ReturnRequestApproveRequest request) {
-        User staff = userService.getCurrentUserEntity();
-        // Khóa bi quan dòng ReturnRequest tránh xung đột nếu khách hàng bấm sửa/hủy ngay đúng thời điểm nhân viên bấm duyệt.
-        ReturnRequest returnRequest = getLockedReturnRequest(id);
-        if (returnRequest.getStatus() != ReturnRequestStatus.PENDING_APPROVAL) {
-            throw new AppException(ReturnRequestErrorCode.INVALID_RETURN_STATUS_TRANSITION);
+        boolean shouldCreateShippingOrder = request == null
+                || request.getAutoCreateShippingOrder() == null
+                || request.getAutoCreateShippingOrder();
+
+        // Pha 1 (đọc ngắn, không giữ PESSIMISTIC_WRITE): xác minh phiếu đang PENDING_APPROVAL và dựng payload GHN nếu cần.
+        ApprovalShippingDraft draft = transactionTemplate.execute(status -> {
+            ReturnRequest snapshot = returnRequestRepository.findByIdWithItemsForShipping(id)
+                    .orElseThrow(() -> new AppException(ReturnRequestErrorCode.RETURN_REQUEST_NOT_FOUND));
+            if (snapshot.getStatus() != ReturnRequestStatus.PENDING_APPROVAL) {
+                throw new AppException(ReturnRequestErrorCode.INVALID_RETURN_STATUS_TRANSITION);
+            }
+            GhnOrderCreationRequest ghnPayload = shouldCreateShippingOrder
+                    ? returnRequestShippingService.buildReturnPickupOrderRequest(snapshot)
+                    : null;
+            BigDecimal estimatedItemsRefund = null;
+            if (shouldCreateShippingOrder && "CHANGE_OF_MIND".equals(snapshot.getReason())) {
+                BigDecimal sum = BigDecimal.ZERO;
+                if (snapshot.getItems() != null) {
+                    for (ReturnRequestItem item : snapshot.getItems()) {
+                        if (item.getOrderItem() == null) {
+                            continue;
+                        }
+                        int qty = item.getQuantity() == null ? 0 : item.getQuantity();
+                        List<ReturnRequestItem> history =
+                                returnRequestItemRepository.findForReturnValidation(item.getOrderItem().getId());
+                        BigDecimal itemRefund = returnRefundCalculator.calculateItemRefundAmount(
+                                snapshot.getOrder(), item.getOrderItem(), qty, snapshot.getId(), history);
+                        sum = sum.add(itemRefund);
+                    }
+                }
+                estimatedItemsRefund = sum;
+            }
+            return new ApprovalShippingDraft(snapshot.getReturnCode(), snapshot.getReason(), estimatedItemsRefund, ghnPayload);
+        });
+
+        // Pha 2 (bên ngoài @Transactional / khóa DB): với đơn Đổi ý, ước tính cước trước để chặn hoàn âm trước khi đặt đơn GHN.
+        if (shouldCreateShippingOrder
+                && "CHANGE_OF_MIND".equals(draft.reason())
+                && draft.estimatedItemsRefund() != null
+                && draft.estimatedItemsRefund().signum() > 0) {
+            long previewFee = returnRequestShippingService.previewReturnPickupFee(draft.ghnRequest(), draft.returnCode());
+            if (previewFee > 0 && BigDecimal.valueOf(previewFee).compareTo(draft.estimatedItemsRefund()) >= 0) {
+                throw new AppException(ReturnRequestErrorCode.NEGATIVE_REFUND_NOT_ALLOWED);
+            }
         }
 
-        LocalDateTime now = LocalDateTime.now(returnRequestClock);
-        returnRequest.setStatus(ReturnRequestStatus.WAITING_FOR_RETURN_DELIVERY);
-        returnRequest.setApprovedAt(now);
-        returnRequest.setApprovedBy(staff.getId());
-        // Hạn bàn giao 7 ngày lịch tính từ thời điểm shop phê duyệt và gửi hướng dẫn (Tình huống 11).
-        returnRequest.setHandoverDeadline(now.plusDays(7));
-        // Chuyển sang bước mới nên xóa cờ quá hạn (nếu có) của bước thẩm định trước đó.
-        clearCurrentStepOverdueState(returnRequest);
+        GhnOrderResponse ghnResponse = shouldCreateShippingOrder
+                ? returnRequestShippingService.createReturnPickupOrder(draft.ghnRequest(), draft.returnCode())
+                : null;
 
-        ReturnRequest saved = returnRequestRepository.save(returnRequest);
-        String note = (request != null && request.getInstructionNote() != null && !request.getInstructionNote().isBlank())
-                ? request.getInstructionNote().trim()
-                : "Yêu cầu trả hàng đã được duyệt. Vui lòng bàn giao kiện hàng cho đơn vị vận chuyển trong vòng 7 ngày.";
-        publishStatusEvent(saved, "APPROVED", note, now);
-        return returnRequestMapper.toReturnRequestResponse(saved);
+        if (shouldCreateShippingOrder
+                && "CHANGE_OF_MIND".equals(draft.reason())
+                && ghnResponse != null
+                && ghnResponse.totalFee() > 0
+                && draft.estimatedItemsRefund() != null
+                && draft.estimatedItemsRefund().signum() > 0
+                && BigDecimal.valueOf(ghnResponse.totalFee()).compareTo(draft.estimatedItemsRefund()) >= 0) {
+            returnRequestShippingService.cancelReturnPickupOrderIfPresent(ghnResponse.orderCode(), draft.returnCode());
+            throw new AppException(ReturnRequestErrorCode.NEGATIVE_REFUND_NOT_ALLOWED);
+        }
+
+        // Pha 3 (transaction ngắn giữ PESSIMISTIC_WRITE): khóa dòng, kiểm tra lại trạng thái phòng xung đột rồi chốt lưu DB.
+        return transactionTemplate.execute(status -> {
+            User staff = userService.getCurrentUserEntity();
+            ReturnRequest returnRequest = getLockedReturnRequest(id);
+            if (returnRequest.getStatus() != ReturnRequestStatus.PENDING_APPROVAL) {
+                throw new AppException(ReturnRequestErrorCode.INVALID_RETURN_STATUS_TRANSITION);
+            }
+
+            LocalDateTime now = LocalDateTime.now(returnRequestClock);
+            returnRequest.setStatus(ReturnRequestStatus.WAITING_FOR_RETURN_DELIVERY);
+            returnRequest.setApprovedAt(now);
+            returnRequest.setApprovedBy(staff.getId());
+            // Hạn bàn giao 7 ngày lịch tính từ thời điểm shop phê duyệt và gửi hướng dẫn (Tình huống 11).
+            returnRequest.setHandoverDeadline(now.plusDays(7));
+            // Chuyển sang bước mới nên xóa cờ quá hạn (nếu có) của bước thẩm định trước đó.
+            clearCurrentStepOverdueState(returnRequest);
+
+            if (shouldCreateShippingOrder && ghnResponse != null) {
+                BigDecimal actualGhnFee = BigDecimal.valueOf(Math.max(0L, ghnResponse.totalFee()));
+                returnRequest.setReturnShippingProvider(ShippingProvider.GHN);
+                returnRequest.setReturnTrackingCode(ghnResponse.orderCode());
+                // Lưu lại cước GHN thực tế ở Bước 2 cho mọi đơn tạo vận đơn để kế thừa nếu Bước 4 chuyển diện Đổi ý.
+                returnRequest.setGhnShippingFee(actualGhnFee);
+                // Quy tắc phí chiều hoàn: Đổi ý gán cước GHN làm phí dự kiến; Hàng lỗi / Giao sai cửa hàng chịu 100% (0đ).
+                if ("CHANGE_OF_MIND".equals(returnRequest.getReason())) {
+                    returnRequest.setReturnShippingFee(actualGhnFee);
+                } else {
+                    returnRequest.setReturnShippingFee(BigDecimal.ZERO);
+                }
+            } else {
+                // Nhân viên chọn bỏ qua GHN (ví dụ khách tự mang hàng đến cửa hàng) -> không tạo vận đơn, phí = 0đ.
+                returnRequest.setReturnShippingProvider(null);
+                returnRequest.setReturnTrackingCode(null);
+                returnRequest.setGhnShippingFee(BigDecimal.ZERO);
+                returnRequest.setReturnShippingFee(BigDecimal.ZERO);
+            }
+
+            ReturnRequest saved = returnRequestRepository.save(returnRequest);
+            String baseNote = (request != null && request.getInstructionNote() != null && !request.getInstructionNote().isBlank())
+                    ? request.getInstructionNote().trim()
+                    : "Yêu cầu trả hàng đã được duyệt. Vui lòng bàn giao kiện hàng cho đơn vị vận chuyển trong vòng 7 ngày.";
+            String note = (saved.getReturnTrackingCode() != null && !saved.getReturnTrackingCode().isBlank())
+                    ? baseNote + " Mã vận đơn chiều hoàn GHN: " + saved.getReturnTrackingCode() + "."
+                    : baseNote;
+            publishStatusEvent(saved, "APPROVED", note, now);
+            return returnRequestMapper.toReturnRequestResponse(saved);
+        });
     }
+
+    /**
+     * Bản ghi tạm chứa mã phiếu và payload GHN đã dựng ở Pha 1 để chuyển sang Pha 2 gọi mạng ngoài transaction.
+     */
+    private record ApprovalShippingDraft(
+            String returnCode,
+            String reason,
+            BigDecimal estimatedItemsRefund,
+            GhnOrderCreationRequest ghnRequest
+    ) {}
 
     /**
      * Chức năng (Bước 2 hoặc sau kiểm định): Từ chối phiếu trả hàng kèm lý do cụ thể, đặt lại tiền hoàn về 0đ
@@ -172,8 +288,16 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
         // Khóa bản ghi trong DB trước khi đổi trạng thái sang REJECTED để tránh race condition.
         ReturnRequest returnRequest = getLockedReturnRequest(id);
         ReturnRequestStatus currentStatus = returnRequest.getStatus();
-        // Chỉ cho phép từ chối khi đang chờ duyệt, đang kiểm định tại kho, hoặc đang chờ khách phản hồi phương án.
-        if (currentStatus != ReturnRequestStatus.PENDING_APPROVAL
+        // Cho phép từ chối ở chờ duyệt, đang kiểm định, chờ khách phản hồi, hoặc đóng phiếu chờ bàn giao khi đã quá hạn 7 ngày mà chưa giao shipper.
+        if (currentStatus == ReturnRequestStatus.WAITING_FOR_RETURN_DELIVERY) {
+            if (returnRequest.getHandedOverAt() != null) {
+                throw new AppException(ReturnRequestErrorCode.RETURN_ALREADY_HANDED_OVER);
+            }
+            LocalDateTime deadline = returnRequest.getHandoverDeadline();
+            if (deadline == null || !LocalDateTime.now(returnRequestClock).isAfter(deadline)) {
+                throw new AppException(ReturnRequestErrorCode.INVALID_RETURN_STATUS_TRANSITION);
+            }
+        } else if (currentStatus != ReturnRequestStatus.PENDING_APPROVAL
                 && currentStatus != ReturnRequestStatus.INSPECTING
                 && currentStatus != ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK) {
             throw new AppException(ReturnRequestErrorCode.INVALID_RETURN_STATUS_TRANSITION);
@@ -187,6 +311,23 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
         if (currentStatus == ReturnRequestStatus.PENDING_APPROVAL) {
             returnRequest.setApprovedBy(staff.getId());
             // Từ chối ở khâu duyệt không phát sinh giữ hàng hoặc tiền hoàn -> giải quyết xong ngay.
+            returnRequest.setResolvedAt(now);
+            returnRequest.setCompletedAt(now);
+        } else if (currentStatus == ReturnRequestStatus.WAITING_FOR_RETURN_DELIVERY) {
+            if (returnRequest.getReturnShippingProvider() == ShippingProvider.GHN
+                    && returnRequest.getReturnTrackingCode() != null
+                    && !returnRequest.getReturnTrackingCode().isBlank()) {
+                returnRequestShippingService.cancelReturnPickupOrderIfPresent(
+                        returnRequest.getReturnTrackingCode(),
+                        returnRequest.getReturnCode()
+                );
+            }
+            appendOperationalNoteToContactLog(
+                    returnRequest,
+                    now,
+                    "Đóng phiếu quá hạn bàn giao",
+                    returnRequest.getRejectionReason()
+            );
             returnRequest.setResolvedAt(now);
             returnRequest.setCompletedAt(now);
         } else {
@@ -279,6 +420,12 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
         if (returnRequest.getHandedOverAt() != null) {
             throw new AppException(ReturnRequestErrorCode.RETURN_ALREADY_HANDED_OVER);
         }
+        User staff = userService.getCurrentUserEntity();
+        // Từ lần gia hạn thứ 2 trở đi (previousHandoverDeadline != null) bắt buộc tài khoản ADMIN phê duyệt.
+        if (returnRequest.getPreviousHandoverDeadline() != null
+                && (staff == null || staff.getRole() != RoleUser.ADMIN)) {
+            throw new AppException(ReturnRequestErrorCode.HANDOVER_EXTENSION_ADMIN_REQUIRED);
+        }
 
         LocalDateTime now = LocalDateTime.now(returnRequestClock);
         LocalDateTime currentDeadline = returnRequest.getHandoverDeadline();
@@ -288,13 +435,22 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
                 : now;
         LocalDateTime newDeadline = baseTime.plusDays(3);
 
-        // Lưu vết hạn cũ trước khi ghi đè để phục vụ đối soát và hiển thị cho khách.
+        // Lưu vết hạn cũ trước khi ghi đè và nối lịch sử vào staffContactLog để không mất dữ liệu các lần trước.
         returnRequest.setPreviousHandoverDeadline(currentDeadline);
         returnRequest.setHandoverDeadline(newDeadline);
         returnRequest.setExtensionReason(request.getExtensionReason().trim());
         // Đặt lại dấu vết đã nhắc nhở về null vì vừa cấp hạn chót mới (+3 ngày),
         // cho phép scheduler gửi lại 1 thông báo nhắc nhở trước hạn mới 1 ngày (Tình huống 16, 30).
         returnRequest.setHandoverReminderSentAt(null);
+        String oldDeadlineText = currentDeadline != null ? currentDeadline.format(CONTACT_LOG_FORMATTER) : "Chưa có";
+        appendOperationalNoteToContactLog(
+                returnRequest,
+                now,
+                "Gia hạn bàn giao (+3 ngày)",
+                returnRequest.getExtensionReason()
+                        + " | Hạn cũ: " + oldDeadlineText
+                        + " -> Hạn mới: " + newDeadline.format(CONTACT_LOG_FORMATTER)
+        );
 
         ReturnRequest saved = returnRequestRepository.save(returnRequest);
         publishStatusEvent(saved, "HANDOVER_EXTENDED", saved.getExtensionReason(), now);
@@ -356,7 +512,9 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
     public ReturnRequestResponse inspectReturnRequest(Long id, ReturnRequestInspectRequest request) {
         User staff = userService.getCurrentUserEntity();
         ReturnRequest returnRequest = getLockedReturnRequest(id);
-        if (returnRequest.getStatus() != ReturnRequestStatus.INSPECTING) {
+        ReturnRequestStatus previousStatus = returnRequest.getStatus();
+        if (previousStatus != ReturnRequestStatus.INSPECTING
+                && previousStatus != ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK) {
             throw new AppException(ReturnRequestErrorCode.INVALID_RETURN_STATUS_TRANSITION);
         }
 
@@ -370,9 +528,21 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
                 && !"CHANGE_OF_MIND".equals(returnRequest.getReason());
         boolean effectiveChangeOfMind = "CHANGE_OF_MIND".equals(returnRequest.getReason()) || reclassifyToChangeOfMind;
 
-        BigDecimal shippingFee = request.getReturnShippingFee() == null
-                ? BigDecimal.ZERO
-                : request.getReturnShippingFee().setScale(0, RoundingMode.HALF_UP);
+        // Kế thừa phí ship chiều hoàn (ưu tiên returnShippingFee, fallback sang ghnShippingFee ở Bước 2 nếu kho chuyển diện Đổi ý).
+        BigDecimal shippingFee;
+        if (request.getReturnShippingFee() != null) {
+            shippingFee = request.getReturnShippingFee().setScale(0, RoundingMode.HALF_UP);
+        } else if (effectiveChangeOfMind
+                && returnRequest.getReturnShippingFee() != null
+                && returnRequest.getReturnShippingFee().signum() > 0) {
+            shippingFee = returnRequest.getReturnShippingFee().setScale(0, RoundingMode.HALF_UP);
+        } else if (effectiveChangeOfMind
+                && returnRequest.getGhnShippingFee() != null
+                && returnRequest.getGhnShippingFee().signum() > 0) {
+            shippingFee = returnRequest.getGhnShippingFee().setScale(0, RoundingMode.HALF_UP);
+        } else {
+            shippingFee = BigDecimal.ZERO;
+        }
         // Nếu lỗi thuộc về shop thì tuyệt đối không được trừ phí vận chuyển gửi trả của khách.
         if (shippingFee.signum() > 0 && !effectiveChangeOfMind) {
             throw new AppException(ReturnRequestErrorCode.INVALID_RETURN_SHIPPING_FEE);
@@ -412,6 +582,8 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
         returnRequest.setInspectedAt(now);
         returnRequest.setInspectionResultSentAt(now);
         returnRequest.setInspectedBy(staff.getId());
+        returnRequest.setCustomerRespondedAt(null);
+        returnRequest.setFeedbackReminderSentAt(null);
         clearCurrentStepOverdueState(returnRequest);
 
         // Nếu không chấp nhận bất kỳ món nào (accepted == 0) thì tự động chuyển REJECTED kèm lý do từ chối.
@@ -441,6 +613,15 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
         returnRequest.setReturnShippingFee(shippingFee);
         returnRequest.setRefundAmount(finalRefund);
         returnRequest.setProposedChangeOfMind(reclassifyToChangeOfMind);
+        if (request.getRejectionReason() != null && !request.getRejectionReason().isBlank()) {
+            returnRequest.setRejectionReason(request.getRejectionReason().trim());
+        }
+        if (previousStatus == ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK) {
+            String adjustNote = (request.getRejectionReason() != null && !request.getRejectionReason().isBlank())
+                    ? request.getRejectionReason().trim()
+                    : "Quản lý/Kho đã điều chỉnh lại phương án xử lý sau trao đổi với khách.";
+            appendOperationalNoteToContactLog(returnRequest, now, "Điều chỉnh phương án kiểm định", adjustNote);
+        }
 
         boolean isPartialAcceptance = totalAccepted < totalRequested;
         // Nếu bị cắt giảm số lượng (1 phần) hoặc đề xuất đổi ý chịu phí ship -> bắt buộc chờ khách xác nhận đồng ý.
@@ -450,12 +631,14 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
             returnRequest.setStatus(ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK);
             returnRequest.setCustomerConfirmedPlan(false);
         } else if (hasCompleteBankInfo(returnRequest)) {
+            returnRequest.setCustomerConfirmedPlan(null);
             // Đạt 100% và đã có sẵn STK ngân hàng -> đủ điều kiện hoàn tiền ngay.
             returnRequest.setStatus(ReturnRequestStatus.WAITING_REFUND);
             if (returnRequest.getRefundEligibleAt() == null) {
                 returnRequest.setRefundEligibleAt(now);
             }
         } else {
+            returnRequest.setCustomerConfirmedPlan(null);
             // Đạt 100% nhưng khách chưa nhập STK -> chuyển WAITING_CUSTOMER_FEEDBACK để khách bổ sung STK.
             returnRequest.setStatus(ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK);
         }
@@ -466,17 +649,20 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
     }
 
     /**
-     * Chức năng (Bước 5): Thực hiện xác nhận hoàn tiền thật sau khi kế toán/nhân viên đã chuyển khoản.
-     * Dùng khóa bi quan {@code PESSIMISTIC_WRITE} chống bấm hoàn tiền 2 lần, kiểm tra mã giao dịch duy nhất
-     * và lưu vết vào bảng {@link PaymentTransaction}.
+     * Chức năng (Bước 5): Thực hiện xác nhận hoàn tiền thật sau khi kế toán chuyển khoản qua VietQR/ngân hàng
+     * bằng tệp ảnh chụp màn hình biên lai (bắt buộc). Hệ thống dùng khóa bi quan {@code PESSIMISTIC_WRITE}
+     * chống bấm hoàn tiền 2 lần, kiểm tra và tải ảnh chứng từ lên Cloudinary, tự sinh mã giao dịch duy nhất
+     * {@code REFUND-<YYYYMMDD>-<RETURN_CODE_SHORT>-<RAND6>}, lưu vết vào {@link PaymentTransaction} và đồng bộ
+     * trạng thái {@code RETURNED} / {@code REFUNDED} về đơn hàng gốc nếu đã hoàn đủ 100% đơn.
      *
-     * @param id      Mã ID phiếu trả hàng đang ở trạng thái {@code WAITING_REFUND}.
-     * @param request DTO chứa mã giao dịch ngân hàng/ủy nhiệm chi, ảnh chứng từ (tùy chọn) và ghi chú.
+     * @param id         Mã ID phiếu trả hàng đang ở trạng thái {@code WAITING_REFUND}.
+     * @param request    DTO chứa ghi chú hoàn tiền (tùy chọn).
+     * @param proofImage Tệp ảnh chụp màn hình giao dịch chuyển khoản thành công (bắt buộc).
      * @return {@link ReturnRequestResponse} phiếu đã chuyển sang {@code REFUNDED}.
      */
     @Override
     @Transactional
-    public ReturnRequestResponse executeRefund(Long id, ReturnRequestRefundRequest request) {
+    public ReturnRequestResponse executeRefund(Long id, ReturnRequestRefundRequest request, MultipartFile proofImage) {
         User staff = userService.getCurrentUserEntity();
         // Khóa bi quan dòng ReturnRequest ngay đầu transaction để hai request bấm đúp chạy tuần tự và request thứ 2 bị chặn.
         ReturnRequest returnRequest = getLockedReturnRequest(id);
@@ -500,16 +686,24 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
                 && returnRequest.getReturnShippingFee().compareTo(returnRequest.getItemsRefundAmount()) >= 0) {
             throw new AppException(ReturnRequestErrorCode.NEGATIVE_REFUND_NOT_ALLOWED);
         }
-
-        // Chặn tái sử dụng một mã giao dịch/ủy nhiệm chi ngân hàng cho nhiều phiếu khác nhau.
-        String txnCode = request.getRefundTransactionCode().trim();
-        if (returnRequestRepository.existsByRefundTransactionCodeAndIdNot(txnCode, returnRequest.getId())
-                || paymentTransactionRepository.findByTransactionCode(txnCode).isPresent()) {
-            throw new AppException(ReturnRequestErrorCode.DUPLICATE_REFUND_TRANSACTION_CODE);
+        if (proofImage == null || proofImage.isEmpty()) {
+            throw new AppException(ReturnRequestErrorCode.REFUND_PROOF_IMAGE_REQUIRED);
         }
 
+        // Kiểm tra định dạng thật (magic bytes) & dung lượng tối đa 5MB trước khi tải ảnh lên Cloudinary.
+        List<MultipartFile> proofFiles = List.of(proofImage);
+        returnRequestImageService.validate(proofFiles);
+        List<String> uploadedUrls = returnRequestImageService.upload(proofFiles);
+        if (uploadedUrls == null || uploadedUrls.isEmpty() || uploadedUrls.getFirst() == null || uploadedUrls.getFirst().isBlank()) {
+            throw new AppException(ReturnRequestErrorCode.IMAGE_UPLOAD_FAILED);
+        }
+        String proofImageUrl = uploadedUrls.getFirst();
+
         LocalDateTime now = LocalDateTime.now(returnRequestClock);
+        // Tự động sinh mã giao dịch hoàn tiền duy nhất chuẩn REFUND-<YYYYMMDD>-<RETURN_CODE_SHORT>-<RAND6>.
+        String txnCode = generateRefundTransactionCode(returnRequest, now);
         PaymentMethod paymentMethod = resolveRefundPaymentMethod(returnRequest.getOrder());
+        String noteText = (request != null && request.getNote() != null) ? request.getNote().trim() : "";
         // Lưu chuỗi tóm tắt thông tin người thực hiện + STK nhận tiền để dễ tra soát đối chiếu kế toán.
         String gatewaySummary = String.format(
                 "RETURN_REFUND|returnCode=%s|refundedBy=%d|username=%s|bank=%s|account=%s|holder=%s|note=%s",
@@ -519,7 +713,7 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
                 returnRequest.getBankName(),
                 returnRequest.getAccountNumber(),
                 returnRequest.getAccountHolderName(),
-                request.getNote() == null ? "" : request.getNote().trim()
+                noteText
         );
 
         PaymentTransaction refundTx = PaymentTransaction.builder()
@@ -536,9 +730,7 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
 
         returnRequest.setStatus(ReturnRequestStatus.REFUNDED);
         returnRequest.setRefundTransactionCode(txnCode);
-        if (request.getRefundProofImageUrl() != null && !request.getRefundProofImageUrl().isBlank()) {
-            returnRequest.setRefundProofImageUrl(request.getRefundProofImageUrl().trim());
-        }
+        returnRequest.setRefundProofImageUrl(proofImageUrl);
         returnRequest.setRefundedAt(now);
         returnRequest.setRefundedBy(staff.getId());
         clearCurrentStepOverdueState(returnRequest);
@@ -548,6 +740,9 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
             returnRequest.setResolvedAt(now);
             returnRequest.setCompletedAt(now);
         }
+
+        // Đồng bộ trạng thái RETURNED / REFUNDED về đơn hàng gốc nếu toàn bộ sản phẩm trong đơn đã được hoàn tiền đủ 100%.
+        syncOrderStatusIfFullyRefunded(returnRequest.getOrder(), returnRequest);
 
         ReturnRequest saved = returnRequestRepository.save(returnRequest);
         publishStatusEvent(saved, "REFUNDED", "Hoàn tiền thành công. Mã giao dịch: " + txnCode, now);
@@ -660,8 +855,13 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
             int restocked = item.getRestockedQuantity() == null ? 0 : item.getRestockedQuantity();
             return restocked >= accepted;
         });
-        // Chỉ chốt mốc restockedAt khi đã nhập đủ toàn bộ hàng đạt chuẩn (hoặc đợt gọi xác nhận nhập 0 món do hàng hỏng).
-        if (allAcceptedFullyRestocked || totalAddedThisBatch == 0) {
+        boolean allRemainingItemsCoveredByThisBatch = existingItems.stream().allMatch(item -> {
+            int accepted = item.getAcceptedQuantity() == null ? 0 : item.getAcceptedQuantity();
+            int restocked = item.getRestockedQuantity() == null ? 0 : item.getRestockedQuantity();
+            return restocked >= accepted || restockByItemId.containsKey(item.getId());
+        });
+        // Chỉ chốt restockedAt khi toàn bộ hàng đạt chuẩn đã nhập đủ, hoặc toàn bộ các dòng còn lại đều được chốt 0 món (hàng hỏng).
+        if (allAcceptedFullyRestocked || (totalAddedThisBatch == 0 && allRemainingItemsCoveredByThisBatch)) {
             returnRequest.setRestockedAt(now);
         }
         returnRequest.setRestockedBy(staff.getId());
@@ -697,9 +897,18 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
         returnRequest.setIsOverdue(true);
         returnRequest.setOverdueReason(request.getOverdueReason().trim());
         returnRequest.setEstimatedCompletionAt(request.getEstimatedCompletionAt());
+        String formattedEta = request.getEstimatedCompletionAt().format(CONTACT_LOG_FORMATTER);
+        appendOperationalNoteToContactLog(
+                returnRequest,
+                now,
+                "Giải trình trễ SLA (" + status.name() + ")",
+                returnRequest.getOverdueReason() + " | Dự kiến xong: " + formattedEta
+        );
 
         ReturnRequest saved = returnRequestRepository.save(returnRequest);
-        publishStatusEvent(saved, "OVERDUE_NOTED", saved.getOverdueReason(), now);
+        String overdueDetail = "Lý do chậm xử lý: " + saved.getOverdueReason()
+                + ". Dự kiến hoàn tất trước: " + formattedEta + ".";
+        publishStatusEvent(saved, "OVERDUE_NOTED", overdueDetail, now);
         return returnRequestMapper.toReturnRequestResponse(saved);
     }
 
@@ -847,11 +1056,15 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
         User staff = userService.getCurrentUserEntity();
         ReturnRequest returnRequest = getLockedReturnRequest(id);
 
-        // Chỉ cho phép ghi nhật ký liên hệ/lưu kho đối với hồ sơ chưa đóng và đang đợi khách phản hồi hoặc đang giữ hàng bị từ chối tại kho.
+        // Chỉ cho phép ghi nhật ký liên hệ/lưu kho đối với hồ sơ chưa đóng và đang đợi khách phản hồi,
+        // đang giữ hàng bị từ chối tại kho, hoặc đã hoàn tiền 1 phần nhưng vẫn còn hàng không đạt lưu kho.
         boolean isWaitingCustomerFeedback = returnRequest.getStatus() == ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK;
         boolean isRejectedHoldingGoods = returnRequest.getStatus() == ReturnRequestStatus.REJECTED
                 && returnRequest.getReceivedAt() != null;
-        if (returnRequest.getCompletedAt() != null || (!isWaitingCustomerFeedback && !isRejectedHoldingGoods)) {
+        boolean isPartialRefundHoldingGoods = returnRequest.getStatus() == ReturnRequestStatus.REFUNDED
+                && returnRequest.getCompletedAt() == null;
+        if (returnRequest.getCompletedAt() != null
+                || (!isWaitingCustomerFeedback && !isRejectedHoldingGoods && !isPartialRefundHoldingGoods)) {
             throw new AppException(ReturnRequestErrorCode.RETURN_CONTACT_LOG_NOT_ALLOWED);
         }
 
@@ -1061,6 +1274,101 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
                 .or(() -> paymentMethodRepository.findByCode("FWDEMO1_BANK"))
                 .or(() -> paymentMethodRepository.findAll().stream().findFirst())
                 .orElseThrow(() -> new AppException(ReturnRequestErrorCode.REFUND_PAYMENT_METHOD_NOT_FOUND));
+    }
+
+    /**
+     * Chức năng: Tự động sinh mã giao dịch hoàn tiền duy nhất theo cấu trúc
+     * {@code REFUND-<YYYYMMDD>-<RETURN_CODE_SHORT>-<RAND6>} và kiểm tra không trùng trong cả bảng
+     * {@code return_requests} lẫn {@code payment_transactions}.
+     *
+     * @param returnRequest Phiếu trả hàng đang hoàn tiền.
+     * @param now           Thời điểm hoàn tiền theo múi giờ Việt Nam.
+     * @return Chuỗi mã giao dịch duy nhất có dấu hiệu nhận diện {@code REFUND-}.
+     */
+    private String generateRefundTransactionCode(ReturnRequest returnRequest, LocalDateTime now) {
+        String datePart = now.format(REFUND_TXN_DATE_FORMATTER);
+        String rawCode = returnRequest.getReturnCode() == null
+                ? ""
+                : returnRequest.getReturnCode().replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.ROOT);
+        String shortReturnCode;
+        if (!rawCode.isEmpty()) {
+            shortReturnCode = rawCode.substring(0, Math.min(rawCode.length(), 10));
+        } else {
+            shortReturnCode = "RR" + (returnRequest.getId() == null ? "0" : returnRequest.getId());
+        }
+
+        String candidate;
+        do {
+            StringBuilder suffix = new StringBuilder(6);
+            for (int i = 0; i < 6; i++) {
+                suffix.append(REFUND_TXN_ALPHABET.charAt(SECURE_RANDOM.nextInt(REFUND_TXN_ALPHABET.length())));
+            }
+            candidate = "REFUND-" + datePart + "-" + shortReturnCode + "-" + suffix;
+        } while (returnRequestRepository.existsByRefundTransactionCodeAndIdNot(candidate, returnRequest.getId())
+                || paymentTransactionRepository.findByTransactionCode(candidate).isPresent());
+        return candidate;
+    }
+
+    /**
+     * Chức năng: Kiểm tra toàn bộ sản phẩm trong đơn hàng gốc đã được hoàn tiền đủ số lượng mua hay chưa
+     * (tính cộng dồn các phiếu trả hàng ở trạng thái {@code REFUNDED} cùng đơn); nếu đủ 100% thì tự động
+     * cập nhật trạng thái thanh toán {@code REFUNDED} và trạng thái đơn hàng {@code RETURNED}.
+     *
+     * @param order         Đơn hàng gốc cần đối chiếu.
+     * @param currentRefund Phiếu trả hàng vừa hoàn tiền xong.
+     */
+    private void syncOrderStatusIfFullyRefunded(Order order, ReturnRequest currentRefund) {
+        if (order == null || order.getOrderItems() == null || order.getOrderItems().isEmpty()) {
+            return;
+        }
+
+        Map<Long, ReturnRequestItem> currentItemsByOrderItemId = new LinkedHashMap<>();
+        if (currentRefund.getItems() != null) {
+            for (ReturnRequestItem rItem : currentRefund.getItems()) {
+                if (rItem.getOrderItem() != null && rItem.getOrderItem().getId() != null) {
+                    currentItemsByOrderItemId.put(rItem.getOrderItem().getId(), rItem);
+                }
+            }
+        }
+
+        boolean allItemsFullyRefunded = true;
+        for (OrderItem orderItem : order.getOrderItems()) {
+            if (orderItem == null || orderItem.getId() == null || orderItem.getQuantity() == null || orderItem.getQuantity() <= 0) {
+                allItemsFullyRefunded = false;
+                break;
+            }
+            int totalRefundedQty = 0;
+            boolean countedCurrentLine = false;
+            List<ReturnRequestItem> historyItems = returnRequestItemRepository.findForReturnValidation(orderItem.getId());
+            if (historyItems != null) {
+                for (ReturnRequestItem histItem : historyItems) {
+                    ReturnRequest parent = histItem.getReturnRequest();
+                    boolean isCurrentRequest = parent != null && Objects.equals(parent.getId(), currentRefund.getId());
+                    if (isCurrentRequest) {
+                        countedCurrentLine = true;
+                    }
+                    if ((parent != null && parent.getStatus() == ReturnRequestStatus.REFUNDED) || isCurrentRequest) {
+                        totalRefundedQty += histItem.getAcceptedQuantity() == null ? 0 : histItem.getAcceptedQuantity();
+                    }
+                }
+            }
+            // Phòng trường hợp lịch sử query chưa trả dòng của chính phiếu vừa cập nhật trong test hoặc trước flush.
+            if (!countedCurrentLine) {
+                ReturnRequestItem currentLine = currentItemsByOrderItemId.get(orderItem.getId());
+                if (currentLine != null) {
+                    totalRefundedQty += currentLine.getAcceptedQuantity() == null ? 0 : currentLine.getAcceptedQuantity();
+                }
+            }
+            if (totalRefundedQty < orderItem.getQuantity()) {
+                allItemsFullyRefunded = false;
+                break;
+            }
+        }
+
+        if (allItemsFullyRefunded) {
+            order.setPaymentStatus(PaymentStatus.REFUNDED);
+            order.setOrderStatus(OrderStatus.RETURNED);
+        }
     }
 
     /**
