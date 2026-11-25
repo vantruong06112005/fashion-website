@@ -65,7 +65,10 @@ public enum ReturnRequestErrorCode implements BaseErrorCode {
     INVALID_GHN_WEBHOOK_SECRET("Mã bí mật xác thực Webhook GHN không hợp lệ hoặc bị thiếu.", HttpStatus.UNAUTHORIZED),
     INVALID_GHN_WEBHOOK_PAYLOAD("Dữ liệu Webhook GHN thiếu mã vận đơn (OrderCode) hoặc trạng thái (Status).", HttpStatus.BAD_REQUEST),
     REFUND_PROOF_IMAGE_REQUIRED("Vui lòng tải lên ảnh chụp màn hình biên lai hoặc chứng từ chuyển khoản hoàn tiền.", HttpStatus.BAD_REQUEST),
-    HANDOVER_EXTENSION_ADMIN_REQUIRED("Từ lần gia hạn bàn giao thứ 2 trở đi cần Quản trị viên (ADMIN) phê duyệt.", HttpStatus.FORBIDDEN);
+    HANDOVER_EXTENSION_ADMIN_REQUIRED("Từ lần gia hạn bàn giao thứ 2 trở đi cần Quản trị viên (ADMIN) phê duyệt.", HttpStatus.FORBIDDEN),
+    INVALID_STATISTICS_DATE_RANGE("Ngày bắt đầu thống kê phải nhỏ hơn hoặc bằng ngày kết thúc.", HttpStatus.BAD_REQUEST),
+    FUTURE_STATISTICS_DATE_NOT_ALLOWED("Ngày thống kê không được vượt quá ngày hiện tại.", HttpStatus.BAD_REQUEST),
+    INVALID_STATISTICS_PERIOD("Chu kỳ thống kê không hợp lệ. Chỉ chấp nhận day, week hoặc month.", HttpStatus.BAD_REQUEST);
 
     // Thông báo lỗi tiếng Việt hiển thị cho người dùng khi ngoại lệ xảy ra.
     private final String message;
