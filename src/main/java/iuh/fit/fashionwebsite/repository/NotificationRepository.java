@@ -1,6 +1,7 @@
 package iuh.fit.fashionwebsite.repository;
 
 import iuh.fit.fashionwebsite.entity.Notification;
+import iuh.fit.fashionwebsite.enums.NotificationType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -23,4 +24,10 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Modifying
     @Query("update Notification n set n.seen = true where n.username = :u and n.seen = false")
     int markAllSeen(@Param("u") String username);
+
+    boolean existsByUsernameAndType(String username, NotificationType type);
+
+    @Modifying
+    @Query("delete from Notification n where n.title like '%VIP%' or n.content like '%VIP15%'")
+    int deleteLegacyVipNotifications();
 }

@@ -295,6 +295,16 @@ public enum ErrorCode implements BaseErrorCode {
             409,
             "Mã giảm giá đã tồn tại trong hệ thống",
             HttpStatus.CONFLICT
+    ),
+    VOUCHER_ALREADY_CLAIMED(
+            409,
+            "Mã giảm giá này đã có trong Ví Voucher của bạn",
+            HttpStatus.CONFLICT
+    ),
+    VOUCHER_NOT_CLAIMED(
+            400,
+            "Bạn chưa lưu mã giảm giá này vào Ví Voucher. Vui lòng lưu mã vào ví trước khi sử dụng",
+            HttpStatus.BAD_REQUEST
     );
     private final int code;
     private final String message;

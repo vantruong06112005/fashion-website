@@ -16,6 +16,7 @@ import iuh.fit.fashionwebsite.repository.PasswordResetTokenRepository;
 import iuh.fit.fashionwebsite.repository.UserRepository;
 import iuh.fit.fashionwebsite.service.cloudinary.CloudinaryService;
 import iuh.fit.fashionwebsite.service.email.EmailService;
+import iuh.fit.fashionwebsite.service.voucher.VoucherService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -47,6 +48,7 @@ class AuthenticationServiceTest {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private PasswordResetTokenRepository passwordResetTokenRepository;
     @Mock private EmailService emailService;
+    @Mock private VoucherService voucherService;
     @Mock private JwtDecoder googleJwtDecoder;
 
     private AuthenticationService authenticationService;
@@ -60,7 +62,8 @@ class AuthenticationServiceTest {
                 cloudinaryService,
                 passwordEncoder,
                 passwordResetTokenRepository,
-                emailService
+                emailService,
+                voucherService
         );
         authenticationService.SIGNER_KEY = "032866f601cbcc25563a1b392701088a8aac77e7a0f62c0520ebf5426da11909bb651c087e95ebae570b776e118b5223e3889100057ac082f0d2baeecebebc9d";
         authenticationService.ISSUER = "fashion-website";
