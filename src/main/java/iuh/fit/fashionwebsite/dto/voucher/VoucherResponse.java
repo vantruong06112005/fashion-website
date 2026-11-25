@@ -1,5 +1,6 @@
 package iuh.fit.fashionwebsite.dto.voucher;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import iuh.fit.fashionwebsite.enums.DiscountType;
 import iuh.fit.fashionwebsite.enums.VoucherStatus;
 import lombok.*;
@@ -27,9 +28,13 @@ public class VoucherResponse {
     private Integer maxUsesPerUser;
     private Integer userUsedCount;
     private Integer remainingUserUses;
+    @JsonProperty("isClaimed")
+    private Boolean isClaimed;
+    private LocalDateTime claimedAt;
     private LocalDateTime startDate;
     private LocalDateTime endDate;
     private VoucherStatus status;
+    @JsonProperty("isValid")
     private boolean isValid;
     private LocalDateTime createdAt;
 }

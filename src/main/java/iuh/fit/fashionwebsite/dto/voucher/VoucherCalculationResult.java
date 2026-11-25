@@ -22,4 +22,5 @@ public class VoucherCalculationResult {
     private Integer maxUsesPerUser;
     private Integer userUsedCount;
     private Integer remainingUserUses;
+    private Boolean newlyClaimed;
 }

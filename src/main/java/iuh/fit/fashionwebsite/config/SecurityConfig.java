@@ -60,6 +60,7 @@ public class SecurityConfig {
                         .requestMatchers("/payment/vn-pay-callback", "/payment/vn-pay-ipn").permitAll()
                         .requestMatchers("/admin/chat/**", "/api/admin/chat/**").hasAnyRole("ADMIN", "STAFF")
                         .requestMatchers(HttpMethod.GET, "/products", "/products/**", "/categories", "/categories/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/vouchers/available").permitAll()
                         .requestMatchers(HttpMethod.GET, "/shipping/provinces", "/shipping/wards").permitAll()
                         .anyRequest().authenticated()
 
