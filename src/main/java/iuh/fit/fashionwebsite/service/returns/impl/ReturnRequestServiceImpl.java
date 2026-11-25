@@ -12,8 +12,10 @@ import iuh.fit.fashionwebsite.entity.ReturnRequest;
 import iuh.fit.fashionwebsite.entity.ReturnRequestImage;
 import iuh.fit.fashionwebsite.entity.ReturnRequestItem;
 import iuh.fit.fashionwebsite.entity.User;
+import iuh.fit.fashionwebsite.entity.UserAddress;
 import iuh.fit.fashionwebsite.enums.OrderStatus;
 import iuh.fit.fashionwebsite.enums.ReturnRequestStatus;
+import iuh.fit.fashionwebsite.enums.ShippingProvider;
 import iuh.fit.fashionwebsite.exception.AppException;
 import iuh.fit.fashionwebsite.exception.returns.ReturnRequestErrorCode;
 import iuh.fit.fashionwebsite.mapper.ReturnRequestMapper;
@@ -21,11 +23,14 @@ import iuh.fit.fashionwebsite.repository.OrderItemRepository;
 import iuh.fit.fashionwebsite.repository.OrderRepository;
 import iuh.fit.fashionwebsite.repository.ReturnRequestItemRepository;
 import iuh.fit.fashionwebsite.repository.ReturnRequestRepository;
+import iuh.fit.fashionwebsite.repository.UserAddressRepository;
 import iuh.fit.fashionwebsite.service.returns.ReturnRequestCreatedEvent;
 import iuh.fit.fashionwebsite.service.returns.ReturnRequestImageService;
 import iuh.fit.fashionwebsite.service.returns.ReturnRequestService;
+import iuh.fit.fashionwebsite.service.returns.ReturnRequestShippingService;
+import iuh.fit.fashionwebsite.service.returns.ReturnRequestStatusChangedEvent;
 import iuh.fit.fashionwebsite.service.user.UserService;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -54,18 +59,77 @@ import java.util.UUID;
  */
 @Service
 @Validated
-@RequiredArgsConstructor
 public class ReturnRequestServiceImpl implements ReturnRequestService {
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final ReturnRequestRepository returnRequestRepository;
     private final ReturnRequestItemRepository returnRequestItemRepository;
+    private final UserAddressRepository userAddressRepository;
     private final ReturnRequestMapper returnRequestMapper;
     private final UserService userService;
     private final Clock returnRequestClock;
     private final ReturnRequestImageService returnRequestImageService;
     private final ApplicationEventPublisher eventPublisher;
+    private final ReturnRequestShippingService returnRequestShippingService;
+
+    /**
+     * Constructor tương thích ngược phục vụ unit test không cần mock {@link ReturnRequestShippingService}.
+     */
+    public ReturnRequestServiceImpl(
+            OrderRepository orderRepository,
+            OrderItemRepository orderItemRepository,
+            ReturnRequestRepository returnRequestRepository,
+            ReturnRequestItemRepository returnRequestItemRepository,
+            UserAddressRepository userAddressRepository,
+            ReturnRequestMapper returnRequestMapper,
+            UserService userService,
+            Clock returnRequestClock,
+            ReturnRequestImageService returnRequestImageService,
+            ApplicationEventPublisher eventPublisher) {
+        this(
+                orderRepository,
+                orderItemRepository,
+                returnRequestRepository,
+                returnRequestItemRepository,
+                userAddressRepository,
+                returnRequestMapper,
+                userService,
+                returnRequestClock,
+                returnRequestImageService,
+                eventPublisher,
+                null
+        );
+    }
+
+    /**
+     * Constructor chính tiêm đầy đủ phụ thuộc (bao gồm dịch vụ hủy vận đơn GHN khi khách hủy phiếu).
+     */
+    @Autowired
+    public ReturnRequestServiceImpl(
+            OrderRepository orderRepository,
+            OrderItemRepository orderItemRepository,
+            ReturnRequestRepository returnRequestRepository,
+            ReturnRequestItemRepository returnRequestItemRepository,
+            UserAddressRepository userAddressRepository,
+            ReturnRequestMapper returnRequestMapper,
+            UserService userService,
+            Clock returnRequestClock,
+            ReturnRequestImageService returnRequestImageService,
+            ApplicationEventPublisher eventPublisher,
+            ReturnRequestShippingService returnRequestShippingService) {
+        this.orderRepository = orderRepository;
+        this.orderItemRepository = orderItemRepository;
+        this.returnRequestRepository = returnRequestRepository;
+        this.returnRequestItemRepository = returnRequestItemRepository;
+        this.userAddressRepository = userAddressRepository;
+        this.returnRequestMapper = returnRequestMapper;
+        this.userService = userService;
+        this.returnRequestClock = returnRequestClock;
+        this.returnRequestImageService = returnRequestImageService;
+        this.eventPublisher = eventPublisher;
+        this.returnRequestShippingService = returnRequestShippingService;
+    }
 
     /**
      * Chức năng: Tạo yêu cầu trả hàng mới từ request JSON (không kèm tệp ảnh).
@@ -114,6 +178,8 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
         returnRequest.setUser(currentUser);
         returnRequest.setOrder(order);
         returnRequest.setReturnCode(generateReturnCode());
+        // Chốt snapshot địa chỉ & liên hệ lấy hàng trước khi upload ảnh để chặn sớm nếu pickupAddressId không hợp lệ/thiếu dữ liệu.
+        applyPickupAddressForCreate(returnRequest, order, currentUser, request);
         returnRequest.setImages(returnRequestMapper.toReturnRequestImages(returnRequestImageService.upload(files)));
         // Gán quan hệ hai chiều và lưu snapshot biến thể cũ (oldVariant) phục vụ bước nhập lại kho sau kiểm định.
         for (int index = 0; index < request.getItems().size(); index++) {
@@ -201,7 +267,9 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
 
         Order order = orderRepository.findOwnedOrderForReturn(returnRequest.getOrder().getId(), currentUser.getId())
                 .orElseThrow(() -> new AppException(ReturnRequestErrorCode.ORDER_NOT_AVAILABLE));
-        checkDeliveryTime(order);
+        if (order.getOrderStatus() != OrderStatus.DELIVERED) {
+            throw new AppException(ReturnRequestErrorCode.ORDER_NOT_DELIVERED);
+        }
 
         if (request.getImageUrls() != null && !request.getImageUrls().isEmpty()) {
             throw new AppException(ReturnRequestErrorCode.IMAGE_UPLOAD_REQUIRED);
@@ -234,6 +302,8 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
         if (request.getAccountHolderName() != null) {
             returnRequest.setAccountHolderName(request.getAccountHolderName());
         }
+        // Cập nhật địa chỉ/liên hệ lấy hàng (nếu khách có truyền mới) trước khi tải ảnh mới lên Cloudinary.
+        applyPickupAddressForUpdate(returnRequest, currentUser, request);
 
         List<ReturnRequestItem> updatedItems = returnRequestMapper.toReturnRequestItems(request.getItems());
         for (int index = 0; index < request.getItems().size(); index++) {
@@ -299,11 +369,33 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
             throw new AppException(ReturnRequestErrorCode.RETURN_CANNOT_BE_CANCELLED);
         }
 
+        boolean wasWaitingForDelivery = returnRequest.getStatus() == ReturnRequestStatus.WAITING_FOR_RETURN_DELIVERY;
+        String trackingCodeToCancel = returnRequest.getReturnTrackingCode();
+        ShippingProvider shippingProvider = returnRequest.getReturnShippingProvider();
+
         LocalDateTime now = LocalDateTime.now(returnRequestClock);
         returnRequest.setStatus(ReturnRequestStatus.CANCELLED);
         returnRequest.setResolvedAt(now);
         returnRequest.setCompletedAt(now);
         ReturnRequest savedRequest = returnRequestRepository.save(returnRequest);
+
+        if (wasWaitingForDelivery
+                && shippingProvider == ShippingProvider.GHN
+                && trackingCodeToCancel != null
+                && !trackingCodeToCancel.isBlank()
+                && returnRequestShippingService != null) {
+            returnRequestShippingService.cancelReturnPickupOrderIfPresent(
+                    trackingCodeToCancel,
+                    savedRequest.getReturnCode()
+            );
+        }
+
+        publishCustomerActionEvent(
+                savedRequest,
+                "CUSTOMER_CANCELLED",
+                "Khách hàng đã chủ động hủy phiếu trả hàng #" + savedRequest.getReturnCode() + ".",
+                now
+        );
         return returnRequestMapper.toReturnRequestResponse(savedRequest);
     }
 
@@ -338,10 +430,19 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
         returnRequest.setBankName(request.getBankName());
         returnRequest.setAccountNumber(request.getAccountNumber());
         returnRequest.setAccountHolderName(request.getAccountHolderName());
-        returnRequest.setCustomerRespondedAt(now);
         evaluateAndMarkRefundEligibleIfReady(returnRequest, now);
+        // Chỉ ghi nhận hoàn tất phản hồi nếu phiếu không còn kẹt ở bước chờ khách xác nhận phương án (tránh sót job 3/30 ngày).
+        if (returnRequest.getStatus() != ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK) {
+            returnRequest.setCustomerRespondedAt(now);
+        }
 
         ReturnRequest savedRequest = returnRequestRepository.save(returnRequest);
+        String message = savedRequest.getStatus() == ReturnRequestStatus.WAITING_REFUND
+                ? "Khách hàng đã cung cấp tài khoản ngân hàng. Phiếu #"
+                + savedRequest.getReturnCode() + " đã đủ điều kiện chờ hoàn tiền."
+                : "Khách hàng đã cập nhật thông tin tài khoản ngân hàng cho phiếu #"
+                + savedRequest.getReturnCode() + ".";
+        publishCustomerActionEvent(savedRequest, "CUSTOMER_BANK_ACCOUNT_UPDATED", message, now);
         return returnRequestMapper.toReturnRequestResponse(savedRequest);
     }
 
@@ -369,7 +470,6 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
         validateNoNegativeRefund(returnRequest);
 
         LocalDateTime now = LocalDateTime.now(returnRequestClock);
-        returnRequest.setCustomerRespondedAt(now);
         if (request.getCustomerNote() != null && !request.getCustomerNote().isBlank()) {
             returnRequest.setCustomerNote(request.getCustomerNote().trim());
         }
@@ -393,11 +493,34 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
             }
             returnRequest.setCustomerConfirmedPlan(true);
             evaluateAndMarkRefundEligibleIfReady(returnRequest, now);
+            // Chỉ đánh dấu đã phản hồi xong khi đã đủ cả STK lẫn đồng ý phương án để chuyển sang WAITING_REFUND.
+            if (returnRequest.getStatus() == ReturnRequestStatus.WAITING_REFUND) {
+                returnRequest.setCustomerRespondedAt(now);
+            }
         } else {
             returnRequest.setCustomerConfirmedPlan(false);
+            returnRequest.setCustomerRespondedAt(now);
         }
 
         ReturnRequest savedRequest = returnRequestRepository.save(returnRequest);
+        String action;
+        String message;
+        if (Boolean.TRUE.equals(request.getAgreed())) {
+            action = "CUSTOMER_PLAN_CONFIRMED";
+            message = savedRequest.getStatus() == ReturnRequestStatus.WAITING_REFUND
+                    ? "Khách hàng đã đồng ý phương án xử lý. Phiếu #"
+                    + savedRequest.getReturnCode() + " đã sẵn sàng hoàn tiền."
+                    : "Khách hàng đã đồng ý phương án xử lý phiếu #"
+                    + savedRequest.getReturnCode() + " (đang chờ bổ sung STK nếu còn thiếu).";
+        } else {
+            action = "CUSTOMER_PLAN_REJECTED";
+            message = (savedRequest.getCustomerNote() != null && !savedRequest.getCustomerNote().isBlank())
+                    ? "Khách hàng không đồng ý phương án xử lý phiếu #"
+                    + savedRequest.getReturnCode() + ". Ghi chú khách: " + savedRequest.getCustomerNote()
+                    : "Khách hàng không đồng ý phương án xử lý phiếu #"
+                    + savedRequest.getReturnCode() + ". Cần CSKH liên hệ trao đổi lại.";
+        }
+        publishCustomerActionEvent(savedRequest, action, message, now);
         return returnRequestMapper.toReturnRequestResponse(savedRequest);
     }
 
@@ -463,6 +586,10 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
                 && (returnRequest.getStatus() == ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK
                 || returnRequest.getStatus() == ReturnRequestStatus.INSPECTING)) {
             returnRequest.setStatus(ReturnRequestStatus.WAITING_REFUND);
+            // Xóa cờ quá hạn của bước trước để bộ đếm SLA 2 ngày làm việc của Bước 5 hoạt động bình thường.
+            returnRequest.setIsOverdue(false);
+            returnRequest.setOverdueReason(null);
+            returnRequest.setEstimatedCompletionAt(null);
             if (returnRequest.getRefundEligibleAt() == null) {
                 returnRequest.setRefundEligibleAt(now);
             }
@@ -587,6 +714,130 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
         if (requestedQuantity > (long) orderItem.getQuantity() - usedQuantity) {
             throw new AppException(ReturnRequestErrorCode.QUANTITY_EXCEEDED);
         }
+    }
+
+    /**
+     * Chức năng: Gán snapshot địa chỉ và thông tin người liên hệ lấy hàng trả khi tạo phiếu mới.
+     * Nếu khách chọn {@code pickupAddressId} thì tra cứu trong sổ địa chỉ của chính khách hàng đó (chống IDOR)
+     * và chép bản sao cứng; nếu không truyền thì tự động lấy mặc định từ đơn hàng gốc {@code Order}.
+     *
+     * @param returnRequest Phiếu trả hàng mới đang khởi tạo.
+     * @param order         Đơn hàng gốc đã được xác minh quyền sở hữu.
+     * @param currentUser   Khách hàng đang đăng nhập.
+     * @param request       DTO tạo phiếu trả hàng chứa {@code pickupAddressId}, {@code pickupContactName}, {@code pickupPhone} (tùy chọn).
+     */
+    private void applyPickupAddressForCreate(
+            ReturnRequest returnRequest,
+            Order order,
+            User currentUser,
+            ReturnRequestCreationRequest request
+    ) {
+        if (request.getPickupAddressId() != null) {
+            UserAddress selectedAddress = resolveOwnedCompletePickupAddress(
+                    request.getPickupAddressId(), currentUser.getId());
+            returnRequest.setPickupAddress(trimToNull(selectedAddress.getFullAddress()));
+            returnRequest.setPickupProvinceName(trimToNull(selectedAddress.getProvinceName()));
+            returnRequest.setPickupWardName(trimToNull(selectedAddress.getWardName()));
+        } else {
+            // Không gửi pickupAddressId -> mặc định chép snapshot địa chỉ giao hàng từ đơn hàng gốc.
+            returnRequest.setPickupAddress(trimToNull(order.getShippingAddress()));
+            returnRequest.setPickupProvinceName(trimToNull(order.getShippingProvinceName()));
+            returnRequest.setPickupWardName(trimToNull(order.getShippingWardName()));
+        }
+
+        // Tên & SĐT người bàn giao: ưu tiên giá trị khách truyền mới, nếu bỏ trống thì fallback từ đơn hàng gốc.
+        String contactName = trimToNull(request.getPickupContactName());
+        returnRequest.setPickupContactName(contactName != null ? contactName : trimToNull(order.getShippingRecipientName()));
+
+        String contactPhone = trimToNull(request.getPickupPhone());
+        returnRequest.setPickupPhone(contactPhone != null ? contactPhone : trimToNull(order.getShippingPhone()));
+    }
+
+    /**
+     * Chức năng: Cập nhật snapshot địa chỉ và thông tin người liên hệ lấy hàng khi khách sửa phiếu ở trạng thái chờ duyệt.
+     * Chỉ ghi đè các thông tin khách có truyền lên; giữ nguyên dữ liệu hiện có nếu khách để trống.
+     *
+     * @param returnRequest Phiếu trả hàng đang chỉnh sửa.
+     * @param currentUser   Khách hàng đang đăng nhập.
+     * @param request       DTO cập nhật phiếu trả hàng.
+     */
+    private void applyPickupAddressForUpdate(
+            ReturnRequest returnRequest,
+            User currentUser,
+            ReturnRequestUpdateRequest request
+    ) {
+        if (request.getPickupAddressId() != null) {
+            UserAddress selectedAddress = resolveOwnedCompletePickupAddress(
+                    request.getPickupAddressId(), currentUser.getId());
+            returnRequest.setPickupAddress(trimToNull(selectedAddress.getFullAddress()));
+            returnRequest.setPickupProvinceName(trimToNull(selectedAddress.getProvinceName()));
+            returnRequest.setPickupWardName(trimToNull(selectedAddress.getWardName()));
+        }
+        String contactName = trimToNull(request.getPickupContactName());
+        if (contactName != null) {
+            returnRequest.setPickupContactName(contactName);
+        }
+        String contactPhone = trimToNull(request.getPickupPhone());
+        if (contactPhone != null) {
+            returnRequest.setPickupPhone(contactPhone);
+        }
+    }
+
+    /**
+     * Chức năng: Tra cứu địa chỉ trong sổ địa chỉ {@code user_addresses} thuộc quyền sở hữu của khách hàng
+     * và xác minh địa chỉ đã có đầy đủ số nhà/đường, Tỉnh/Thành phố và Phường/Xã phục vụ gọi GHN.
+     *
+     * @param pickupAddressId ID bản ghi trong bảng {@code user_addresses}.
+     * @param userId          ID khách hàng đang đăng nhập (dùng chống IDOR).
+     * @return Thực thể {@link UserAddress} hợp lệ và đầy đủ thông tin hành chính.
+     */
+    private UserAddress resolveOwnedCompletePickupAddress(Long pickupAddressId, Long userId) {
+        // Truy vấn kèm userId để chống IDOR: địa chỉ không tồn tại hoặc thuộc tài khoản khác đều trả cùng 1 mã lỗi.
+        UserAddress address = userAddressRepository.findByIdAndUserId(pickupAddressId, userId)
+                .orElseThrow(() -> new AppException(ReturnRequestErrorCode.PICKUP_ADDRESS_NOT_FOUND));
+        if (trimToNull(address.getFullAddress()) == null
+                || trimToNull(address.getProvinceName()) == null
+                || trimToNull(address.getWardName()) == null) {
+            throw new AppException(ReturnRequestErrorCode.PICKUP_ADDRESS_INCOMPLETE);
+        }
+        return address;
+    }
+
+    /**
+     * Chức năng: Cắt khoảng trắng hai đầu của chuỗi và quy về {@code null} nếu chuỗi rỗng hoặc chỉ chứa khoảng trắng.
+     *
+     * @param value Chuỗi đầu vào cần chuẩn hóa.
+     * @return Chuỗi đã cắt khoảng trắng, hoặc {@code null} nếu đầu vào rỗng.
+     */
+    private String trimToNull(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    /**
+     * Chức năng: Phát sự kiện thay đổi phiếu từ thao tác của khách hàng để module thông báo báo cho nhân viên/kế toán sau khi DB commit.
+     *
+     * @param returnRequest Phiếu trả hàng đã lưu thay đổi.
+     * @param action        Mã hành động nghiệp vụ vừa thực hiện.
+     * @param message       Thông điệp chi tiết cho nhân viên/kế toán.
+     * @param now           Thời điểm phát sinh thao tác.
+     */
+    private void publishCustomerActionEvent(ReturnRequest returnRequest, String action, String message, LocalDateTime now) {
+        if (eventPublisher == null) {
+            return;
+        }
+        Long recipientId = returnRequest.getUser() != null ? returnRequest.getUser().getId() : null;
+        eventPublisher.publishEvent(new ReturnRequestStatusChangedEvent(
+                recipientId,
+                returnRequest.getId(),
+                returnRequest.getReturnCode(),
+                returnRequest.getStatus(),
+                action,
+                message,
+                now
+        ));
     }
 
     /**

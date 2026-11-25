@@ -13,7 +13,9 @@ import iuh.fit.fashionwebsite.dto.request.ReturnRequestRefundRequest;
 import iuh.fit.fashionwebsite.dto.request.ReturnRequestRejectRequest;
 import iuh.fit.fashionwebsite.dto.request.ReturnRequestRestockItemRequest;
 import iuh.fit.fashionwebsite.dto.request.ReturnRequestRestockRequest;
+import iuh.fit.fashionwebsite.dto.request.shipping.GhnOrderCreationRequest;
 import iuh.fit.fashionwebsite.dto.response.ReturnRequestHolidayResponse;
+import iuh.fit.fashionwebsite.dto.response.shipping.GhnOrderResponse;
 import iuh.fit.fashionwebsite.entity.Order;
 import iuh.fit.fashionwebsite.entity.OrderItem;
 import iuh.fit.fashionwebsite.entity.PaymentMethod;
@@ -23,7 +25,11 @@ import iuh.fit.fashionwebsite.entity.ReturnRequest;
 import iuh.fit.fashionwebsite.entity.ReturnRequestHoliday;
 import iuh.fit.fashionwebsite.entity.ReturnRequestItem;
 import iuh.fit.fashionwebsite.entity.User;
+import iuh.fit.fashionwebsite.enums.OrderStatus;
+import iuh.fit.fashionwebsite.enums.PaymentStatus;
 import iuh.fit.fashionwebsite.enums.ReturnRequestStatus;
+import iuh.fit.fashionwebsite.enums.RoleUser;
+import iuh.fit.fashionwebsite.enums.ShippingProvider;
 import iuh.fit.fashionwebsite.enums.TransactionStatus;
 import iuh.fit.fashionwebsite.exception.AppException;
 import iuh.fit.fashionwebsite.exception.returns.ReturnRequestErrorCode;
@@ -41,14 +47,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -79,6 +90,8 @@ class ReturnRequestAdminServiceTest {
     @Mock private ProductVariantRepository productVariantRepository;
     @Mock private PaymentTransactionRepository paymentTransactionRepository;
     @Mock private PaymentMethodRepository paymentMethodRepository;
+    @Mock private ReturnRequestShippingService returnRequestShippingService;
+    @Mock private ReturnRequestImageService returnRequestImageService;
     @Mock private UserService userService;
     @Mock private ApplicationEventPublisher eventPublisher;
 
@@ -103,10 +116,12 @@ class ReturnRequestAdminServiceTest {
      */
     @BeforeEach
     void setUp() {
-        staff = User.builder().id(99L).username("staff01").build();
-        customer = User.builder().id(7L).username("customer01").build();
+        staff = User.builder().id(99L).username("staff01").role(RoleUser.STAFF).build();
+        customer = User.builder().id(7L).username("customer01").role(RoleUser.CUSTOMER).build();
         variant = ProductVariant.builder().id(8L).stockQuantity(10).build();
         order = Order.builder().id(10L).orderCode("ORD-10").user(customer)
+                .orderStatus(OrderStatus.DELIVERED)
+                .paymentStatus(PaymentStatus.PAID)
                 .subtotal(new BigDecimal("200000"))
                 .discountAmount(BigDecimal.ZERO)
                 .shippingFee(new BigDecimal("20000"))
@@ -122,6 +137,11 @@ class ReturnRequestAdminServiceTest {
         returnRequest = ReturnRequest.builder().id(1L).returnCode("RT-1").user(customer).order(order)
                 .reason("DEFECTIVE").reasonDetail("Bung đường may")
                 .status(ReturnRequestStatus.PENDING_APPROVAL)
+                .pickupContactName("Nguyễn Văn A")
+                .pickupPhone("0901234567")
+                .pickupAddress("12 Nguyễn Văn Bảo")
+                .pickupProvinceName("Hồ Chí Minh")
+                .pickupWardName("Phường Hạnh Thông")
                 .isOverdue(false)
                 .items(List.of(returnItem))
                 .images(List.of())
@@ -131,6 +151,12 @@ class ReturnRequestAdminServiceTest {
 
         Clock clock = Clock.fixed(NOW.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant(),
                 ZoneId.of("Asia/Ho_Chi_Minh"));
+        TransactionTemplate directTransactionTemplate = new TransactionTemplate() {
+            @Override
+            public <T> T execute(TransactionCallback<T> action) {
+                return action.doInTransaction(null);
+            }
+        };
         adminService = new ReturnRequestAdminServiceImpl(
                 returnRequestRepository,
                 returnRequestItemRepository,
@@ -140,6 +166,9 @@ class ReturnRequestAdminServiceTest {
                 paymentMethodRepository,
                 Mappers.getMapper(ReturnRequestMapper.class),
                 new ReturnRefundCalculator(),
+                returnRequestShippingService,
+                returnRequestImageService,
+                directTransactionTemplate,
                 userService,
                 clock,
                 eventPublisher
@@ -148,8 +177,15 @@ class ReturnRequestAdminServiceTest {
         // Dùng lenient() cho các stub nền vì không phải test nào cũng đi qua mọi repository
         lenient().when(userService.getCurrentUserEntity()).thenReturn(staff);
         lenient().when(returnRequestRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(returnRequest));
+        lenient().when(returnRequestRepository.findByIdWithItemsForShipping(1L)).thenReturn(Optional.of(returnRequest));
         lenient().when(returnRequestRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(returnRequestItemRepository.findForReturnValidation(101L)).thenReturn(List.of(returnItem));
+        lenient().when(returnRequestImageService.upload(any()))
+                .thenReturn(List.of("https://res.cloudinary.com/demo/refund-proof.png"));
+        lenient().when(returnRequestShippingService.buildReturnPickupOrderRequest(any()))
+                .thenReturn(GhnOrderCreationRequest.builder().clientOrderCode("RT-1").build());
+        lenient().when(returnRequestShippingService.createReturnPickupOrder(any(), any()))
+                .thenReturn(new GhnOrderResponse("GHN-RET-001", 32000L, Instant.now()));
     }
 
     /**
@@ -189,7 +225,54 @@ class ReturnRequestAdminServiceTest {
         // Khách có tối đa 7 ngày kể từ khi được duyệt để gửi kiện hàng trả cho đơn vị vận chuyển
         assertEquals(NOW.plusDays(7), res.getHandoverDeadline());
         assertEquals(99L, res.getApprovedBy());
-        verify(eventPublisher).publishEvent(any(ReturnRequestStatusChangedEvent.class));
+        assertEquals(ShippingProvider.GHN, res.getReturnShippingProvider());
+        assertEquals("GHN-RET-001", res.getReturnTrackingCode());
+        // Lý do DEFECTIVE -> Shop chịu phí ship chiều hoàn (0đ), nhưng vẫn lưu ghnShippingFee = 32000 để kế thừa nếu chuyển Đổi ý
+        assertEquals(0, BigDecimal.ZERO.compareTo(res.getReturnShippingFee()));
+        assertEquals(0, new BigDecimal("32000").compareTo(res.getGhnShippingFee()));
+
+        // Xác minh lời gọi HTTP sang GHN diễn ra TRƯỚC khi mở khóa bi quan PESSIMISTIC_WRITE
+        InOrder inOrder = inOrder(returnRequestShippingService, returnRequestRepository);
+        inOrder.verify(returnRequestShippingService).createReturnPickupOrder(any(), eq("RT-1"));
+        inOrder.verify(returnRequestRepository).findByIdForUpdate(1L);
+
+        ArgumentCaptor<ReturnRequestStatusChangedEvent> eventCaptor = ArgumentCaptor.forClass(ReturnRequestStatusChangedEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertTrue(eventCaptor.getValue().detailMessage().contains("GHN-RET-001"));
+
+        // Nếu Bước 4 kiểm định chuyển DEFECTIVE sang CHANGE_OF_MIND mà không nhập đè phí -> tự kế thừa ghnShippingFee = 32000
+        returnRequest.setStatus(ReturnRequestStatus.INSPECTING);
+        var reclassified = adminService.inspectReturnRequest(1L, ReturnRequestInspectRequest.builder()
+                .items(List.of(ReturnRequestInspectItemRequest.builder().returnRequestItemId(501L).acceptedQuantity(2).build()))
+                .reclassifyToChangeOfMind(true)
+                .build());
+        assertEquals(0, new BigDecimal("32000").compareTo(reclassified.getReturnShippingFee()));
+        assertEquals(0, new BigDecimal("168000").compareTo(reclassified.getRefundAmount()));
+    }
+
+    /**
+     * Kiểm thử duyệt phiếu lý do {@code CHANGE_OF_MIND} gán sẵn cước GHN làm phí ship chiều hoàn dự kiến,
+     * và duyệt với {@code autoCreateShippingOrder = false} sẽ bỏ qua GHN (phí = 0đ, không tạo mã vận đơn).
+     */
+    @Test
+    void approveAssignsGhnFeeForChangeOfMindAndSupportsSkippingGhn() {
+        returnRequest.setReason("CHANGE_OF_MIND");
+        var withGhn = adminService.approveReturnRequest(1L, ReturnRequestApproveRequest.builder().build());
+        assertEquals(ShippingProvider.GHN, withGhn.getReturnShippingProvider());
+        assertEquals("GHN-RET-001", withGhn.getReturnTrackingCode());
+        assertEquals(0, new BigDecimal("32000").compareTo(withGhn.getReturnShippingFee()));
+
+        // Đặt lại trạng thái để test nhánh bỏ qua GHN (khách tự mang hàng đến cửa hàng)
+        returnRequest.setStatus(ReturnRequestStatus.PENDING_APPROVAL);
+        clearInvocations(returnRequestShippingService);
+        var skipped = adminService.approveReturnRequest(1L, ReturnRequestApproveRequest.builder()
+                .autoCreateShippingOrder(false)
+                .instructionNote("Khách mang trực tiếp tới cửa hàng.")
+                .build());
+        assertNull(skipped.getReturnShippingProvider());
+        assertNull(skipped.getReturnTrackingCode());
+        assertEquals(0, BigDecimal.ZERO.compareTo(skipped.getReturnShippingFee()));
+        verifyNoInteractions(returnRequestShippingService);
     }
 
     /**
@@ -265,13 +348,21 @@ class ReturnRequestAdminServiceTest {
         org.junit.jupiter.api.Assertions.assertNull(res1.getHandoverReminderSentAt());
         org.junit.jupiter.api.Assertions.assertNull(returnRequest.getHandoverReminderSentAt());
 
-        // Trường hợp hạn cũ vẫn còn trong tương lai (30/10), xác nhận ngày 25/10 -> hạn mới 30/10 + 3 = 02/11.
+        // Trường hợp hạn cũ vẫn còn trong tương lai (30/10): lần gia hạn thứ 2 trở đi phải là ADMIN mới được phép.
         LocalDateTime futureDeadline = NOW.plusDays(5);
         returnRequest.setHandoverDeadline(futureDeadline);
+        assertSame(ReturnRequestErrorCode.HANDOVER_EXTENSION_ADMIN_REQUIRED,
+                assertThrows(AppException.class, () -> adminService.extendHandoverDeadline(1L,
+                        ReturnRequestExtendHandoverRequest.builder().extensionReason("Mưa bão").build())).getErrorCode());
+
+        staff.setRole(RoleUser.ADMIN);
         var res2 = adminService.extendHandoverDeadline(1L, ReturnRequestExtendHandoverRequest.builder()
                 .extensionReason("Mưa bão").build());
         assertEquals(futureDeadline, res2.getPreviousHandoverDeadline());
         assertEquals(futureDeadline.plusDays(3), res2.getHandoverDeadline());
+        assertTrue(res2.getStaffContactLog().contains("Bưu cục quá tải"));
+        assertTrue(res2.getStaffContactLog().contains("Mưa bão"));
+        staff.setRole(RoleUser.STAFF);
     }
 
     /**
@@ -322,6 +413,39 @@ class ReturnRequestAdminServiceTest {
         assertEquals(new BigDecimal("200000"), res.getRefundAmount());
         assertEquals(NOW, res.getRefundEligibleAt());
         assertEquals(99L, res.getInspectedBy());
+    }
+
+    /**
+     * Kiểm thử kế thừa phí vận chuyển GHN ở Bước 4: với đơn {@code CHANGE_OF_MIND} đã lưu sẵn
+     * {@code returnShippingFee} từ Bước 2, nếu nhân viên không truyền đè phí mới khi kiểm định
+     * thì hệ thống tự giữ nguyên phí GHN đó; nếu nhân viên có truyền số mới thì cập nhật theo số mới.
+     */
+    @Test
+    void inspectInheritsSavedGhnFeeForChangeOfMindWhenOmittedAndAllowsOverride() {
+        returnRequest.setReason("CHANGE_OF_MIND");
+        returnRequest.setStatus(ReturnRequestStatus.INSPECTING);
+        returnRequest.setReturnShippingFee(new BigDecimal("32000"));
+        returnRequest.setBankName("Vietcombank");
+        returnRequest.setAccountNumber("0123456789");
+        returnRequest.setAccountHolderName("NGUYEN VAN A");
+
+        // Không truyền returnShippingFee -> giữ nguyên 32.000đ từ Bước 2
+        var inherited = adminService.inspectReturnRequest(1L, ReturnRequestInspectRequest.builder()
+                .items(List.of(ReturnRequestInspectItemRequest.builder()
+                        .returnRequestItemId(501L).acceptedQuantity(2).build()))
+                .build());
+        assertEquals(0, new BigDecimal("32000").compareTo(inherited.getReturnShippingFee()));
+        assertEquals(0, new BigDecimal("168000").compareTo(inherited.getRefundAmount()));
+
+        // Cho phép nhân viên nhập số mới (ví dụ 25.000đ) để ghi đè khi cần
+        returnRequest.setStatus(ReturnRequestStatus.INSPECTING);
+        var overridden = adminService.inspectReturnRequest(1L, ReturnRequestInspectRequest.builder()
+                .items(List.of(ReturnRequestInspectItemRequest.builder()
+                        .returnRequestItemId(501L).acceptedQuantity(2).build()))
+                .returnShippingFee(new BigDecimal("25000"))
+                .build());
+        assertEquals(0, new BigDecimal("25000").compareTo(overridden.getReturnShippingFee()));
+        assertEquals(0, new BigDecimal("175000").compareTo(overridden.getRefundAmount()));
     }
 
     /**
@@ -426,30 +550,33 @@ class ReturnRequestAdminServiceTest {
         // Kiểm tra fallback sang FWDEMO1_BANK khi không có mã BANK_TRANSFER mặc định
         when(paymentMethodRepository.findByCode("BANK_TRANSFER")).thenReturn(Optional.empty());
         when(paymentMethodRepository.findByCode("FWDEMO1_BANK")).thenReturn(Optional.of(pm));
-        when(paymentTransactionRepository.findByTransactionCode("UNC-2026-001")).thenReturn(Optional.empty());
 
+        MockMultipartFile proofImage = validProofImage();
         var res = adminService.executeRefund(1L, ReturnRequestRefundRequest.builder()
-                .refundTransactionCode("UNC-2026-001")
-                .refundProofImageUrl("https://res.cloudinary.com/test/unc.png")
                 .note("Đã chuyển khoản")
-                .build());
+                .build(), proofImage);
 
         assertEquals(ReturnRequestStatus.REFUNDED, res.getStatus());
-        assertEquals("UNC-2026-001", res.getRefundTransactionCode());
+        assertNotNull(res.getRefundTransactionCode());
+        assertTrue(res.getRefundTransactionCode().matches("^REFUND-20261025-RT1-[A-Z2-9]{6}$"));
+        assertEquals("https://res.cloudinary.com/demo/refund-proof.png", res.getRefundProofImageUrl());
         assertEquals(NOW, res.getRefundedAt());
         assertEquals(NOW, res.getCompletedAt());
         assertEquals(99L, res.getRefundedBy());
+        // Hoàn đủ 100% đơn -> đồng bộ Order sang RETURNED & REFUNDED
+        assertEquals(OrderStatus.RETURNED, order.getOrderStatus());
+        assertEquals(PaymentStatus.REFUNDED, order.getPaymentStatus());
 
-        // Kiểm tra đối chiếu sổ quỹ: PaymentTransaction phải lưu đúng số tiền 200k và mã giao dịch UNC-2026-001
+        // Kiểm tra đối chiếu sổ quỹ: PaymentTransaction phải lưu đúng số tiền 200k và mã giao dịch tự sinh REFUND-...
         ArgumentCaptor<PaymentTransaction> txCaptor = ArgumentCaptor.forClass(PaymentTransaction.class);
         verify(paymentTransactionRepository).save(txCaptor.capture());
         assertEquals(TransactionStatus.REFUNDED, txCaptor.getValue().getStatus());
         assertEquals(new BigDecimal("200000"), txCaptor.getValue().getAmount());
-        assertEquals("UNC-2026-001", txCaptor.getValue().getTransactionCode());
+        assertEquals(res.getRefundTransactionCode(), txCaptor.getValue().getTransactionCode());
 
         // Tình huống 7: Nhấn hoàn tiền lần 2 bị chặn ngay lập tức.
         AppException dup = assertThrows(AppException.class, () -> adminService.executeRefund(1L,
-                ReturnRequestRefundRequest.builder().refundTransactionCode("UNC-2026-002").build()));
+                ReturnRequestRefundRequest.builder().build(), proofImage));
         assertSame(ReturnRequestErrorCode.RETURN_ALREADY_REFUNDED, dup.getErrorCode());
     }
 
@@ -478,12 +605,14 @@ class ReturnRequestAdminServiceTest {
         when(paymentMethodRepository.findByCode("BANK_TRANSFER"))
                 .thenReturn(Optional.of(PaymentMethod.builder().id(2L).code("BANK_TRANSFER").build()));
 
-        var res = adminService.executeRefund(1L, ReturnRequestRefundRequest.builder()
-                .refundTransactionCode("UNC-PARTIAL-1").build());
+        var res = adminService.executeRefund(1L, ReturnRequestRefundRequest.builder().build(), validProofImage());
 
         assertEquals(ReturnRequestStatus.REFUNDED, res.getStatus());
         // Vì còn 1 chiếc không đạt chuẩn chưa trả lại khách, phiếu chưa được phép đánh dấu hoàn tất toàn bộ
         assertNull(res.getCompletedAt());
+        // Mới hoàn 1/2 số lượng đơn -> đơn hàng gốc vẫn giữ nguyên DELIVERED & PAID
+        assertEquals(OrderStatus.DELIVERED, order.getOrderStatus());
+        assertEquals(PaymentStatus.PAID, order.getPaymentStatus());
 
         // Sau khi gửi trả hàng lỗi lại cho khách, admin bấm complete để chốt completedAt
         var completed = adminService.completeReturnRequest(1L);
@@ -829,13 +958,13 @@ class ReturnRequestAdminServiceTest {
      * và ưu tiên dùng phương thức thanh toán từ giao dịch gốc của đơn hàng khi ghi nhận giao dịch hoàn.
      */
     @Test
-    void executeRefundValidatesStatusDuplicateCodeAndUsesOrderTransactionPaymentMethod() {
+    void executeRefundValidatesStatusRequiresProofImageAndUsesOrderTransactionPaymentMethod() {
         returnRequest.setStatus(ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK);
         assertSame(ReturnRequestErrorCode.RETURN_NOT_WAITING_REFUND,
                 assertThrows(AppException.class, () -> adminService.executeRefund(1L,
-                        ReturnRequestRefundRequest.builder().refundTransactionCode("UNC-01").build())).getErrorCode());
+                        ReturnRequestRefundRequest.builder().build(), validProofImage())).getErrorCode());
 
-        // Đủ WAITING_REFUND kèm inspectedAt, full acceptedQuantity (tự động đóng completedAt) và thông tin ngân hàng đầy đủ
+        // Đủ WAITING_REFUND kèm inspectedAt, full acceptedQuantity và thông tin ngân hàng đầy đủ nhưng thiếu ảnh chứng từ -> REFUND_PROOF_IMAGE_REQUIRED
         returnRequest.setStatus(ReturnRequestStatus.WAITING_REFUND);
         returnRequest.setInspectedAt(NOW.minusHours(1));
         returnItem.setAcceptedQuantity(2);
@@ -844,31 +973,43 @@ class ReturnRequestAdminServiceTest {
         returnRequest.setAccountNumber("0123456789");
         returnRequest.setAccountHolderName("NGUYEN VAN A");
 
-        when(returnRequestRepository.existsByRefundTransactionCodeAndIdNot("UNC-DUP", 1L)).thenReturn(true);
-        assertSame(ReturnRequestErrorCode.DUPLICATE_REFUND_TRANSACTION_CODE,
+        assertSame(ReturnRequestErrorCode.REFUND_PROOF_IMAGE_REQUIRED,
                 assertThrows(AppException.class, () -> adminService.executeRefund(1L,
-                        ReturnRequestRefundRequest.builder().refundTransactionCode("UNC-DUP").build())).getErrorCode());
+                        ReturnRequestRefundRequest.builder().build(), null)).getErrorCode());
+
+        MockMultipartFile emptyFile = new MockMultipartFile("proofImage", "empty.png", "image/png", new byte[0]);
+        assertSame(ReturnRequestErrorCode.REFUND_PROOF_IMAGE_REQUIRED,
+                assertThrows(AppException.class, () -> adminService.executeRefund(1L,
+                        ReturnRequestRefundRequest.builder().build(), emptyFile)).getErrorCode());
+        verify(returnRequestImageService, never()).upload(any());
 
         PaymentMethod originalMethod = PaymentMethod.builder().id(5L).code("VNPAY").name("VNPay").build();
         order.setPaymentTransactions(List.of(PaymentTransaction.builder()
                 .transactionCode("PAY-10").paymentMethod(originalMethod).status(TransactionStatus.SUCCESS).build()));
-        when(returnRequestRepository.existsByRefundTransactionCodeAndIdNot("UNC-OK", 1L)).thenReturn(false);
 
         var refunded = adminService.executeRefund(1L, ReturnRequestRefundRequest.builder()
-                .refundTransactionCode("UNC-OK")
-                .refundProofImageUrl("https://cdn.example.com/unc-ok.jpg")
-                .build());
+                .note("Chuyển khoản hoàn đơn VNPay qua STK khách").build(), validProofImage());
 
         assertEquals(ReturnRequestStatus.REFUNDED, refunded.getStatus());
         assertEquals(NOW, refunded.getRefundedAt());
         assertEquals(NOW, refunded.getCompletedAt());
         assertEquals(99L, refunded.getRefundedBy());
+        assertTrue(refunded.getRefundTransactionCode().startsWith("REFUND-20261025-RT1-"));
 
         ArgumentCaptor<PaymentTransaction> txCaptor = ArgumentCaptor.forClass(PaymentTransaction.class);
         verify(paymentTransactionRepository).save(txCaptor.capture());
         assertEquals(originalMethod, txCaptor.getValue().getPaymentMethod());
         assertEquals(TransactionStatus.REFUNDED, txCaptor.getValue().getStatus());
         verify(paymentMethodRepository, never()).findByCode(any());
+    }
+
+    private MockMultipartFile validProofImage() {
+        return new MockMultipartFile(
+                "proofImage",
+                "refund-receipt.png",
+                "image/png",
+                new byte[]{(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0}
+        );
     }
 
     /**
@@ -1114,5 +1255,113 @@ class ReturnRequestAdminServiceTest {
         var dormantPage = adminService.getDormantReviewRequests(PageRequest.of(0, 10));
         assertEquals(1, dormantPage.getTotalElements());
         assertEquals(NOW.minusDays(1), dormantPage.getContent().get(0).getDormantReviewNotifiedAt());
+    }
+
+    /**
+     * Kiểm thử trọn bộ các fix luồng Nhóm 1 phía Admin/Staff:
+     * 1) Pre-check cước GHN đơn Đổi ý trước khi tạo đơn thật;
+     * 2) Đóng phiếu quá hạn 7 ngày bàn giao và hủy vận đơn GHN;
+     * 3) Điều chỉnh lại phương án kiểm định ở {@code WAITING_CUSTOMER_FEEDBACK};
+     * 4) Ghi nhật ký CSKH cho phiếu {@code REFUNDED} chưa đóng và kiểm tra nội dung {@code OVERDUE_NOTED} có ngày hẹn.
+     */
+    @Test
+    void handlesGroup1AdminFlowFixesEndToEnd() {
+        // 1. Duyệt đơn CHANGE_OF_MIND có preview phí GHN >= tiền hàng hoàn -> chặn ngay bằng NEGATIVE_REFUND_NOT_ALLOWED
+        returnRequest.setReason("CHANGE_OF_MIND");
+        when(returnRequestShippingService.previewReturnPickupFee(any(), eq("RT-1"))).thenReturn(250000L);
+        assertSame(ReturnRequestErrorCode.NEGATIVE_REFUND_NOT_ALLOWED,
+                assertThrows(AppException.class, () -> adminService.approveReturnRequest(1L, null)).getErrorCode());
+        verify(returnRequestShippingService, never()).createReturnPickupOrder(any(), any());
+
+        // 2. Đóng phiếu WAITING_FOR_RETURN_DELIVERY quá hạn 7 ngày (chưa bàn giao) -> đóng và hủy GHN; chưa quá hạn -> chặn
+        returnRequest.setStatus(ReturnRequestStatus.WAITING_FOR_RETURN_DELIVERY);
+        returnRequest.setHandedOverAt(null);
+        returnRequest.setHandoverDeadline(NOW.plusDays(1));
+        assertSame(ReturnRequestErrorCode.INVALID_RETURN_STATUS_TRANSITION,
+                assertThrows(AppException.class, () -> adminService.rejectReturnRequest(1L,
+                        ReturnRequestRejectRequest.builder().rejectionReason("Chưa quá hạn").build())).getErrorCode());
+
+        returnRequest.setHandoverDeadline(NOW.minusHours(1));
+        returnRequest.setReturnShippingProvider(ShippingProvider.GHN);
+        returnRequest.setReturnTrackingCode("GHN-EXPIRED-1");
+        var expiredClosed = adminService.rejectReturnRequest(1L,
+                ReturnRequestRejectRequest.builder().rejectionReason("Quá hạn 7 ngày khách không gửi hàng").build());
+        assertEquals(ReturnRequestStatus.REJECTED, expiredClosed.getStatus());
+        assertEquals(NOW, expiredClosed.getCompletedAt());
+        verify(returnRequestShippingService).cancelReturnPickupOrderIfPresent("GHN-EXPIRED-1", "RT-1");
+
+        // 3. Khách không đồng ý ở WAITING_CUSTOMER_FEEDBACK -> Quản lý điều chỉnh lại kết quả kiểm định (miễn ship, đủ STK -> WAITING_REFUND)
+        returnRequest.setStatus(ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK);
+        returnRequest.setCompletedAt(null);
+        returnRequest.setResolvedAt(null);
+        returnRequest.setReason("DEFECTIVE");
+        returnRequest.setProposedChangeOfMind(true);
+        returnRequest.setCustomerConfirmedPlan(false);
+        returnRequest.setReturnShippingFee(new BigDecimal("30000"));
+        returnRequest.setBankName("Vietcombank");
+        returnRequest.setAccountNumber("0123456789");
+        returnRequest.setAccountHolderName("NGUYEN VAN A");
+
+        var adjusted = adminService.inspectReturnRequest(1L, ReturnRequestInspectRequest.builder()
+                .items(List.of(ReturnRequestInspectItemRequest.builder().returnRequestItemId(501L).acceptedQuantity(2).build()))
+                .reclassifyToChangeOfMind(false)
+                .returnShippingFee(BigDecimal.ZERO)
+                .rejectionReason("Quản lý đồng ý miễn phí ship cho khách")
+                .build());
+        assertEquals(ReturnRequestStatus.WAITING_REFUND, adjusted.getStatus());
+        assertEquals(0, BigDecimal.ZERO.compareTo(adjusted.getReturnShippingFee()));
+        assertFalse(adjusted.getProposedChangeOfMind());
+        assertTrue(adjusted.getStaffContactLog().contains("Điều chỉnh phương án kiểm định"));
+
+        // 4. Phiếu REFUNDED chưa đóng (completedAt == null) -> cho phép ghi nhật ký CSKH
+        returnRequest.setStatus(ReturnRequestStatus.REFUNDED);
+        returnRequest.setCompletedAt(null);
+        var partialRefundLog = adminService.recordCustomerContactLog(1L,
+                ReturnRequestContactLogRequest.builder().contactNote("Liên hệ trả lại món không đạt chuẩn").build());
+        assertTrue(partialRefundLog.getStaffContactLog().contains("Liên hệ trả lại món không đạt chuẩn"));
+
+        // 5. recordOverdueNote gửi kèm ngày dự kiến hoàn tất trong chi tiết sự kiện OVERDUE_NOTED
+        returnRequest.setStatus(ReturnRequestStatus.INSPECTING);
+        clearInvocations(eventPublisher);
+        adminService.recordOverdueNote(1L, ReturnRequestOverdueNoteRequest.builder()
+                .overdueReason("Kho quá tải")
+                .estimatedCompletionAt(LocalDateTime.of(2026, 10, 26, 17, 0))
+                .build());
+        ArgumentCaptor<ReturnRequestStatusChangedEvent> overdueEventCaptor =
+                ArgumentCaptor.forClass(ReturnRequestStatusChangedEvent.class);
+        verify(eventPublisher).publishEvent(overdueEventCaptor.capture());
+        assertEquals("OVERDUE_NOTED", overdueEventCaptor.getValue().action());
+        assertTrue(overdueEventCaptor.getValue().detailMessage().contains("26/10/2026 17:00"));
+        assertTrue(returnRequest.getStaffContactLog().contains("Giải trình trễ SLA (INSPECTING)]: Kho quá tải"));
+
+        // 6. Nhập kho 0 món cho dòng hỏng trên phiếu có nhiều dòng không được khóa cứng restockedAt các dòng còn lại
+        ProductVariant secondVariant = ProductVariant.builder().id(9L).stockQuantity(5).build();
+        OrderItem secondOrderItem = OrderItem.builder().id(102L).order(order).productVariant(secondVariant)
+                .productName("Quần kaki").variantInfo("Đen - L")
+                .unitPrice(new BigDecimal("100000")).quantity(1).totalPrice(new BigDecimal("100000"))
+                .build();
+        ReturnRequestItem multiItem1 = ReturnRequestItem.builder().id(501L).returnRequest(returnRequest)
+                .orderItem(orderItem).oldVariant(variant).quantity(1).acceptedQuantity(1).restockedQuantity(0).isRestocked(false).build();
+        ReturnRequestItem multiItem2 = ReturnRequestItem.builder().id(502L).returnRequest(returnRequest)
+                .orderItem(secondOrderItem).oldVariant(secondVariant).quantity(1).acceptedQuantity(1).restockedQuantity(0).isRestocked(false).build();
+        returnRequest.setStatus(ReturnRequestStatus.REFUNDED);
+        returnRequest.setRestockedAt(null);
+        returnRequest.setItems(List.of(multiItem1, multiItem2));
+        when(productVariantRepository.findById(9L)).thenReturn(Optional.of(secondVariant));
+
+        // Đợt 1 nhập 0 cho món 501 (hàng hỏng) -> KHÔNG được chốt restockedAt vì món 502 vẫn còn 1 món chưa nhập
+        var afterZeroItem = adminService.restockReturnItems(1L, ReturnRequestRestockRequest.builder()
+                .items(List.of(ReturnRequestRestockItemRequest.builder()
+                        .returnRequestItemId(501L).restockQuantity(0).note("Áo hỏng bỏ kho").build()))
+                .build());
+        assertNull(afterZeroItem.getRestockedAt());
+
+        // Đợt 2 vẫn nhập được món 502 còn lại bình thường
+        var afterSecondItem = adminService.restockReturnItems(1L, ReturnRequestRestockRequest.builder()
+                .items(List.of(ReturnRequestRestockItemRequest.builder()
+                        .returnRequestItemId(502L).restockQuantity(1).note("Quần đạt chuẩn nhập kho").build()))
+                .build());
+        assertNull(afterSecondItem.getRestockedAt()); // món 501 vẫn chưa nhập đủ accepted=1 nếu chưa đóng toàn bộ
+        assertEquals(6, secondVariant.getStockQuantity());
     }
 }

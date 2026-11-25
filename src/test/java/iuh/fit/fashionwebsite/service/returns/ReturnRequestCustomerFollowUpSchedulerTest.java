@@ -209,4 +209,29 @@ class ReturnRequestCustomerFollowUpSchedulerTest {
         verify(returnRequestRepository, never()).save(any());
         verifyNoInteractions(eventPublisher);
     }
+
+    /**
+     * Kiểm thử phiếu hoàn tiền 1 phần ({@code REFUNDED}, {@code completedAt == null}) dù đã có {@code customerRespondedAt}
+     * cho món đạt chuẩn vẫn tiếp tục được nhắc mốc 3 ngày làm việc và rà soát 30 ngày cho món lưu kho còn lại.
+     */
+    @Test
+    void continuesTrackingPartialRefundWithUnclosedGoodsAfterThreeWorkingDays() {
+        LocalDateTime sentAt = LocalDateTime.of(2026, 11, 5, 14, 0, 0);
+        ReturnRequest partialRefund = buildCandidate(40L, 400L, ReturnRequestStatus.REFUNDED, sentAt);
+        partialRefund.setCustomerRespondedAt(sentAt.plusHours(1));
+        partialRefund.setCompletedAt(null);
+
+        LocalDateTime dueTime = LocalDateTime.of(2026, 11, 10, 17, 5, 0); // Đủ 3 ngày làm việc khi không có nghỉ lễ DB
+        when(returnRequestHolidayRepository.findAll()).thenReturn(List.of());
+        when(returnRequestRepository.findCustomerNoResponseCandidates(
+                ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK,
+                ReturnRequestStatus.REJECTED
+        )).thenReturn(List.of(partialRefund));
+        when(returnRequestRepository.save(any(ReturnRequest.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        createSchedulerAt(dueTime).processCustomerFollowUps();
+
+        assertEquals(dueTime, partialRefund.getFeedbackReminderSentAt());
+        verify(eventPublisher).publishEvent(any(ReturnRequestStatusChangedEvent.class));
+    }
 }

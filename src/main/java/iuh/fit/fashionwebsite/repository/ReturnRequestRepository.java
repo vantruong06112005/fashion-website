@@ -1,7 +1,9 @@
 package iuh.fit.fashionwebsite.repository;
 
 import iuh.fit.fashionwebsite.entity.ReturnRequest;
+import iuh.fit.fashionwebsite.enums.OrderStatus;
 import iuh.fit.fashionwebsite.enums.ReturnRequestStatus;
+import iuh.fit.fashionwebsite.enums.ShippingProvider;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -84,6 +86,52 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from ReturnRequest r join fetch r.order where r.id = :id")
     Optional<ReturnRequest> findByIdForUpdate(@Param("id") Long id);
+
+    /**
+     * Chức năng: Tải trước phiếu trả hàng cùng danh sách dòng sản phẩm và biến thể (không giữ khóa ghi)
+     * để chuẩn bị dữ liệu kích thước/khối lượng gọi API GHN bên ngoài transaction khóa bi quan.
+     *
+     * @param id Mã ID phiếu trả hàng cần chuẩn bị tạo vận đơn chiều hoàn.
+     * @return {@link Optional}&lt;{@link ReturnRequest}&gt; đã nạp sẵn {@code items}, {@code orderItem} và {@code productVariant}.
+     */
+    @Query("select distinct r from ReturnRequest r " +
+            "left join fetch r.items i " +
+            "left join fetch i.orderItem oi " +
+            "left join fetch i.oldVariant " +
+            "left join fetch oi.productVariant " +
+            "where r.id = :id")
+    Optional<ReturnRequest> findByIdWithItemsForShipping(@Param("id") Long id);
+
+    /**
+     * Chức năng: Tìm và khóa bi quan ({@code PESSIMISTIC_WRITE}) phiếu trả hàng theo mã vận đơn chiều hoàn
+     * để xử lý đồng bộ trạng thái từ Webhook GHN hoặc tác vụ chạy nền an toàn, chống xử lý trùng lặp.
+     *
+     * @param trackingCode Mã vận đơn chiều hoàn ({@code return_tracking_code}).
+     * @return {@link Optional}&lt;{@link ReturnRequest}&gt; đã khóa kèm {@code user} để phát sự kiện thông báo.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from ReturnRequest r left join fetch r.user where r.returnTrackingCode = :trackingCode")
+    Optional<ReturnRequest> findByReturnTrackingCodeForUpdate(@Param("trackingCode") String trackingCode);
+
+    /**
+     * Chức năng: Lấy danh sách phiếu trả hàng đang chờ nhận hàng trả qua GHN thật (loại trừ mã mô phỏng dev/demo)
+     * để tác vụ chạy nền đối soát chi tiết vận đơn với máy chủ GHN.
+     *
+     * @param status   Trạng thái phiếu cần theo dõi ({@link ReturnRequestStatus#WAITING_FOR_RETURN_DELIVERY}).
+     * @param provider Đơn vị vận chuyển ({@link ShippingProvider#GHN}).
+     * @return Danh sách {@link ReturnRequest} có mã vận đơn GHN cần đồng bộ.
+     */
+    @Query("""
+            select r from ReturnRequest r
+            where r.status = :status
+              and r.returnShippingProvider = :provider
+              and r.returnTrackingCode is not null
+              and r.returnTrackingCode not like 'GHN-RET-DEMO-%'
+            """)
+    List<ReturnRequest> findActiveGhnReturnRequestsForSync(
+            @Param("status") ReturnRequestStatus status,
+            @Param("provider") ShippingProvider provider
+    );
 
     /**
      * Chức năng: Tra cứu danh sách phiếu trả hàng cho nhân viên / quản trị viên với các bộ lọc tùy chọn.
@@ -176,8 +224,13 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
               and (
                     r.status = :waitingFeedbackStatus
                     or (r.status = :rejectedStatus and r.receivedAt is not null)
+                    or (r.status = iuh.fit.fashionwebsite.enums.ReturnRequestStatus.REFUNDED and r.receivedAt is not null)
                   )
-              and (r.customerRespondedAt is null or r.customerRespondedAt < r.inspectionResultSentAt)
+              and (
+                    r.status = iuh.fit.fashionwebsite.enums.ReturnRequestStatus.REFUNDED
+                    or r.customerRespondedAt is null
+                    or r.customerRespondedAt < r.inspectionResultSentAt
+                  )
               and (r.feedbackReminderSentAt is null or r.dormantReviewNotifiedAt is null)
             """)
     List<ReturnRequest> findCustomerNoResponseCandidates(
@@ -256,4 +309,129 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = "DELETE FROM return_requests WHERE id = :id", nativeQuery = true)
     int hardDeleteById(@Param("id") Long id);
+
+    /**
+     * Chức năng (Thống kê): Tải toàn bộ phiếu trả hàng được tạo trong khoảng {@code [start, endExclusive)}
+     * kèm sẵn {@code order}, {@code user} và {@code items} để phục vụ tính toán tổng quan, lý do, SLA và rủi ro khách hàng mà không gây lỗi N+1.
+     *
+     * @param start        Đầu vào: Mốc thời gian bắt đầu kỳ thống kê (bao gồm).
+     * @param endExclusive Đầu vào: Mốc thời gian kết thúc kỳ thống kê (loại trừ, thường là 00:00 ngày kế tiếp).
+     * @return Đầu ra: Danh sách {@link ReturnRequest} phát sinh trong kỳ.
+     */
+    @Query("""
+            select distinct r from ReturnRequest r
+            left join fetch r.order
+            left join fetch r.user
+            left join fetch r.items
+            where r.createdAt >= :start
+              and r.createdAt < :endExclusive
+            """)
+    List<ReturnRequest> findByCreatedAtRangeWithDetails(
+            @Param("start") LocalDateTime start,
+            @Param("endExclusive") LocalDateTime endExclusive
+    );
+
+    /**
+     * Chức năng (Thống kê tài chính): Lấy danh sách phiếu đã hoàn tiền thành công ({@code REFUNDED})
+     * có mốc hoàn tiền thực tế (ưu tiên {@code refundedAt}, dự phòng {@code createdAt}) nằm trong khoảng {@code [start, endExclusive)}.
+     *
+     * @param refundedStatus Đầu vào: Trạng thái {@link ReturnRequestStatus#REFUNDED}.
+     * @param start          Đầu vào: Mốc thời gian bắt đầu kỳ thống kê (bao gồm).
+     * @param endExclusive   Đầu vào: Mốc thời gian kết thúc kỳ thống kê (loại trừ).
+     * @return Đầu ra: Danh sách phiếu hoàn tiền trong kỳ phục vụ tổng hợp dòng tiền và biểu đồ.
+     */
+    @Query("""
+            select r from ReturnRequest r
+            where r.status = :refundedStatus
+              and coalesce(r.refundedAt, r.createdAt) >= :start
+              and coalesce(r.refundedAt, r.createdAt) < :endExclusive
+            """)
+    List<ReturnRequest> findRefundedInRange(
+            @Param("refundedStatus") ReturnRequestStatus refundedStatus,
+            @Param("start") LocalDateTime start,
+            @Param("endExclusive") LocalDateTime endExclusive
+    );
+
+    /**
+     * Chức năng (Thống kê tổng quan): Đếm số lượng phiếu trả hàng đang tồn tại theo từng trạng thái
+     * trên toàn hệ thống để hiển thị bảng tồn đọng vận hành thời gian thực (Live Backlog).
+     *
+     * @return Đầu ra: Danh sách cặp {@code [ReturnRequestStatus, Long]}.
+     */
+    @Query("""
+            select r.status, count(r) from ReturnRequest r
+            group by r.status
+            """)
+    List<Object[]> countByStatusGroup();
+
+    /**
+     * Chức năng (Thống kê tổng quan): Đếm số phiếu đang trong quy trình xử lý (chưa kết thúc)
+     * nhưng đã bị gắn cờ trễ hạn SLA 2 ngày làm việc ({@code isOverdue = true}).
+     *
+     * @param terminalStatuses Đầu vào: Danh sách trạng thái kết thúc được loại trừ ({@code REFUNDED}, {@code REJECTED}, {@code CANCELLED}).
+     * @return Đầu ra: Tổng số phiếu đang quá hạn SLA cần xử lý ngay.
+     */
+    @Query("""
+            select count(r) from ReturnRequest r
+            where r.isOverdue = true
+              and r.status not in :terminalStatuses
+            """)
+    long countActiveOverdueRequests(@Param("terminalStatuses") List<ReturnRequestStatus> terminalStatuses);
+
+    /**
+     * Chức năng (Thống kê tổng quan): Đếm số hồ sơ khách chưa phản hồi đã chạm mốc 30 ngày lưu kho riêng
+     * và chưa được đóng hoàn tất để cảnh báo Quản lý rà soát.
+     *
+     * @return Đầu ra: Tổng số hồ sơ mốc 30 ngày đang chờ rà soát.
+     */
+    @Query("""
+            select count(r) from ReturnRequest r
+            where r.dormantReviewNotifiedAt is not null
+              and r.completedAt is null
+            """)
+    long countDormantReviewRequests();
+
+    /**
+     * Chức năng (Thống kê rủi ro khách hàng): Đếm số đơn hàng đã giao thành công (kể cả đơn đã hoàn toàn bộ {@code RETURNED})
+     * của nhóm khách hàng trong kỳ thống kê theo mốc {@code deliveredAt}.
+     *
+     * @param userIds           Đầu vào: Danh sách ID khách hàng cần tính mẫu số tỷ lệ trả hàng.
+     * @param deliveredStatuses Đầu vào: Danh sách trạng thái đơn đã giao ({@code DELIVERED}, {@code RETURNED}).
+     * @param start             Đầu vào: Mốc thời gian bắt đầu kỳ thống kê (bao gồm).
+     * @param endExclusive      Đầu vào: Mốc thời gian kết thúc kỳ thống kê (loại trừ).
+     * @return Đầu ra: Danh sách cặp {@code [userId, deliveredOrderCount]}.
+     */
+    @Query("""
+            select o.user.id, count(o) from Order o
+            where o.user.id in :userIds
+              and o.orderStatus in :deliveredStatuses
+              and o.deliveredAt >= :start
+              and o.deliveredAt < :endExclusive
+            group by o.user.id
+            """)
+    List<Object[]> countDeliveredOrdersByUserIdsInRange(
+            @Param("userIds") List<Long> userIds,
+            @Param("deliveredStatuses") List<OrderStatus> deliveredStatuses,
+            @Param("start") LocalDateTime start,
+            @Param("endExclusive") LocalDateTime endExclusive
+    );
+
+    /**
+     * Chức năng (Thống kê rủi ro khách hàng): Đếm tổng số đơn hàng đã giao thành công toàn thời gian của từng khách hàng
+     * dùng làm mẫu số dự phòng khi khách trả đơn hàng được giao từ kỳ trước (tránh chia cho 0 hoặc tỷ lệ &gt; 100% sai lệch).
+     *
+     * @param userIds           Đầu vào: Danh sách ID khách hàng.
+     * @param deliveredStatuses Đầu vào: Danh sách trạng thái đơn đã giao ({@code DELIVERED}, {@code RETURNED}).
+     * @return Đầu ra: Danh sách cặp {@code [userId, allTimeDeliveredOrderCount]}.
+     */
+    @Query("""
+            select o.user.id, count(o) from Order o
+            where o.user.id in :userIds
+              and o.orderStatus in :deliveredStatuses
+            group by o.user.id
+            """)
+    List<Object[]> countAllTimeDeliveredOrdersByUserIds(
+            @Param("userIds") List<Long> userIds,
+            @Param("deliveredStatuses") List<OrderStatus> deliveredStatuses
+    );
 }

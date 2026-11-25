@@ -1,6 +1,8 @@
 package iuh.fit.fashionwebsite.repository;
 
 import iuh.fit.fashionwebsite.entity.ReturnRequestItem;
+import iuh.fit.fashionwebsite.enums.OrderStatus;
+import iuh.fit.fashionwebsite.enums.ReturnRequestStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -9,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import jakarta.persistence.LockModeType;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -66,4 +69,59 @@ public interface ReturnRequestItemRepository extends JpaRepository<ReturnRequest
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = "DELETE FROM return_request_items WHERE return_request_id = :returnRequestId", nativeQuery = true)
     void hardDeleteByReturnRequestId(@Param("returnRequestId") Long returnRequestId);
+
+    /**
+     * Chức năng (Thống kê sản phẩm &amp; tồn kho): Lấy toàn bộ dòng sản phẩm trả thuộc các phiếu không bị hủy
+     * tạo trong khoảng {@code [start, endExclusive)}, nạp sẵn thông tin phiếu cha, dòng đơn gốc, biến thể và sản phẩm.
+     * Dùng {@code left join fetch} tới {@code product} để tránh mất dòng nếu sản phẩm cha đã bị xóa mềm.
+     *
+     * @param start           Đầu vào: Mốc thời gian bắt đầu kỳ thống kê (bao gồm).
+     * @param endExclusive    Đầu vào: Mốc thời gian kết thúc kỳ thống kê (loại trừ).
+     * @param cancelledStatus Đầu vào: Trạng thái hủy ({@link ReturnRequestStatus#CANCELLED}) cần loại trừ.
+     * @return Đầu ra: Danh sách {@link ReturnRequestItem} phục vụ xếp hạng biến thể và tính thu hồi tồn kho.
+     */
+    @Query("""
+            select i from ReturnRequestItem i
+            join fetch i.returnRequest r
+            join fetch i.orderItem oi
+            left join fetch i.oldVariant ov
+            left join fetch oi.productVariant pv
+            left join fetch ov.product
+            left join fetch pv.product
+            where r.createdAt >= :start
+              and r.createdAt < :endExclusive
+              and r.status <> :cancelledStatus
+            """)
+    List<ReturnRequestItem> findItemsForProductStatistics(
+            @Param("start") LocalDateTime start,
+            @Param("endExclusive") LocalDateTime endExclusive,
+            @Param("cancelledStatus") ReturnRequestStatus cancelledStatus
+    );
+
+    /**
+     * Chức năng (Thống kê sản phẩm): Tính tổng số lượng đã giao thành công trong kỳ cho từng biến thể sản phẩm
+     * (bao gồm cả đơn đã hoàn toàn bộ {@code RETURNED}) để làm mẫu số tính tỷ lệ trả hàng của riêng từng size/màu.
+     *
+     * @param variantIds        Đầu vào: Danh sách ID biến thể xuất hiện trong top trả hàng.
+     * @param deliveredStatuses Đầu vào: Danh sách trạng thái đơn đã giao ({@code DELIVERED}, {@code RETURNED}).
+     * @param start             Đầu vào: Mốc thời gian bắt đầu kỳ thống kê (bao gồm).
+     * @param endExclusive      Đầu vào: Mốc thời gian kết thúc kỳ thống kê (loại trừ).
+     * @return Đầu ra: Danh sách cặp {@code [variantId, totalDeliveredUnits]}.
+     */
+    @Query("""
+            select oi.productVariant.id, coalesce(sum(oi.quantity), 0)
+            from OrderItem oi
+            join oi.order o
+            where oi.productVariant.id in :variantIds
+              and o.orderStatus in :deliveredStatuses
+              and o.deliveredAt >= :start
+              and o.deliveredAt < :endExclusive
+            group by oi.productVariant.id
+            """)
+    List<Object[]> sumDeliveredUnitsByVariantIdsInRange(
+            @Param("variantIds") List<Long> variantIds,
+            @Param("deliveredStatuses") List<OrderStatus> deliveredStatuses,
+            @Param("start") LocalDateTime start,
+            @Param("endExclusive") LocalDateTime endExclusive
+    );
 }

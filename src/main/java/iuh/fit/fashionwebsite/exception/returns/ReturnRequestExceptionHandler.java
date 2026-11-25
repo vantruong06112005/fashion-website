@@ -2,6 +2,7 @@ package iuh.fit.fashionwebsite.exception.returns;
 
 import iuh.fit.fashionwebsite.controller.returns.ReturnRequestAdminController;
 import iuh.fit.fashionwebsite.controller.returns.ReturnRequestController;
+import iuh.fit.fashionwebsite.controller.returns.ReturnRequestStatisticsController;
 import iuh.fit.fashionwebsite.dto.response.ApiResponse;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -15,11 +16,15 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 
 /**
  * Bộ xử lý ngoại lệ cục bộ dành riêng cho các Controller của module Trả hàng &amp; Hoàn tiền
- * ({@link ReturnRequestController} và {@link ReturnRequestAdminController}).
+ * ({@link ReturnRequestController}, {@link ReturnRequestAdminController} và {@link ReturnRequestStatisticsController}).
  * Đặt mức ưu tiên cao nhất ({@code HIGHEST_PRECEDENCE}) để tùy biến thông báo lỗi dễ hiểu cho nghiệp vụ trả hàng
  * (lỗi phân quyền, JSON sai cấu trúc hoặc lỗi upload multipart/ảnh) mà không làm thay đổi handler dùng chung toàn hệ thống.
  */
-@RestControllerAdvice(assignableTypes = {ReturnRequestController.class, ReturnRequestAdminController.class})
+@RestControllerAdvice(assignableTypes = {
+        ReturnRequestController.class,
+        ReturnRequestAdminController.class,
+        ReturnRequestStatisticsController.class
+})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ReturnRequestExceptionHandler {
 

@@ -18,11 +18,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.NumberFormat;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -56,6 +58,9 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
     // Bộ định dạng tiền tệ chuẩn Việt Nam (ví dụ: 350.000)
     private static final NumberFormat CURRENCY_FORMAT = NumberFormat.getInstance(Locale.forLanguageTag("vi-VN"));
 
+    // Chu kỳ tối thiểu giữa 2 lần tự động làm mới hồ sơ & vector khi gợi ý sản phẩm
+    private static final Duration PROFILE_REFRESH_INTERVAL = Duration.ofMinutes(5);
+
     // =========================================================================
     // NHÁNH 1: XÂY DỰNG HỒ SƠ NGÔN NGỮ TỰ NHIÊN (NATURAL LANGUAGE PERSONA)
     // =========================================================================
@@ -74,7 +79,7 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
      * @return Đối tượng `UserAiProfileResponse` chứa kết quả hồ sơ Persona đã lưu vào cơ sở dữ liệu.
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public UserAiProfileResponse buildOrUpdatePersona(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
@@ -136,7 +141,7 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
                 user, topStylesText, topCategoriesText, preferredColors, preferredSizes, minPrice, maxPrice, recentCartItem
         );
 
-        UserAiProfile profile = userAiProfileRepository.findByUserId(userId)
+        UserAiProfile profile = userAiProfileRepository.findByUserIdForUpdate(userId)
                 .orElse(UserAiProfile.builder().user(user).build());
 
         profile.setPersonaText(personaText);
@@ -258,12 +263,12 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
      * @return Đối tượng `UserAiProfileResponse` sau khi đã lưu Vector Embedding thành công.
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public UserAiProfileResponse updateUserEmbedding(Long userId) {
-        Optional<UserAiProfile> profileOpt = userAiProfileRepository.findByUserId(userId);
+        Optional<UserAiProfile> profileOpt = userAiProfileRepository.findByUserIdForUpdate(userId);
         if (profileOpt.isEmpty()) {
             buildOrUpdatePersona(userId);
-            profileOpt = userAiProfileRepository.findByUserId(userId);
+            profileOpt = userAiProfileRepository.findByUserIdForUpdate(userId);
         }
 
         UserAiProfile profile = profileOpt
@@ -288,8 +293,8 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
 
     /**
      * - Chức năng: Gợi ý danh sách sản phẩm cá nhân hóa hợp gu nhất cho khách hàng bằng độ tương đồng Cosine.
-     * - Ý tưởng logic cốt lõi: Mỗi lần gọi, tính lại Persona từ hành vi mới nhất rồi tạo lại User Vector 768 chiều.
-     *   Sau đó thực hiện:
+     * - Ý tưởng logic cốt lõi: Chỉ làm mới Persona và User Vector khi hồ sơ chưa có vector hoặc đã quá hạn 5 phút
+     *   để tránh xung đột ghi đồng thời và tăng tốc độ phản hồi. Sau đó thực hiện:
      *   + Bước 1: Lấy danh sách toàn bộ sản phẩm đang mở bán đã có Product Vector (tự động đồng bộ kho nếu chưa có).
      *   + Bước 2: Duyệt qua từng sản phẩm, tính điểm `VectorUtils.cosineSimilarity(userVector, productVector)`
      *     và quy đổi ra tỷ lệ phần trăm hợp gu (`matchPercentage`).
@@ -300,17 +305,23 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
      * @return Danh sách `List<RecommendedProductAiResponse>` xếp hạng từ hợp gu nhất trở xuống.
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<RecommendedProductAiResponse> recommendPersonalizedProducts(Long userId, int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 50));
 
-        // Làm mới Persona theo hành vi hiện tại và tạo lại vector trước khi tính gợi ý.
-        buildOrUpdatePersona(userId);
-        updateUserEmbedding(userId);
+        // Chỉ tính lại Persona và User Vector khi chưa có hoặc đã cũ quá 5 phút
+        Optional<UserAiProfile> existingOpt = userAiProfileRepository.findByUserId(userId);
+        boolean refreshed = existingOpt.isEmpty() || needsProfileRefresh(existingOpt.get());
+        if (refreshed) {
+            buildOrUpdatePersona(userId);
+            updateUserEmbedding(userId);
+        }
 
-        UserAiProfile profile = userAiProfileRepository.findByUserId(userId)
-                .filter(existing -> existing.getEmbeddingVector() != null)
-                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        UserAiProfile profile = refreshed
+                ? userAiProfileRepository.findByUserId(userId)
+                        .filter(existing -> existing.getEmbeddingVector() != null && !existing.getEmbeddingVector().isBlank())
+                        .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND))
+                : existingOpt.get();
         float[] userVector = VectorUtils.fromJson(profile.getEmbeddingVector());
 
         // Lấy danh sách các sản phẩm đang bán đã có Vector
@@ -361,6 +372,23 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
     // =========================================================================
     // CÁC PHƯƠNG THỨC HỖ TRỢ NỘI BỘ (PRIVATE HELPER METHODS)
     // =========================================================================
+
+    /**
+     * - Chức năng: Kiểm tra hồ sơ AI của khách hàng có cần tính toán lại Persona và Vector hay không.
+     * - Ý tưởng logic cốt lõi: Trả về `true` nếu chưa có vector hợp lệ hoặc thời điểm tính gần nhất đã cũ hơn
+     *   ngưỡng `PROFILE_REFRESH_INTERVAL` (5 phút).
+     *
+     * @param profile Thực thể `UserAiProfile` hiện có trong DB.
+     * @return `true` nếu cần làm mới lại hồ sơ và vector, `false` nếu vẫn còn mới.
+     */
+    private boolean needsProfileRefresh(UserAiProfile profile) {
+        if (profile == null || profile.getEmbeddingVector() == null || profile.getEmbeddingVector().isBlank()) {
+            return true;
+        }
+        LocalDateTime lastCalculatedAt = profile.getLastCalculatedAt();
+        return lastCalculatedAt == null
+                || lastCalculatedAt.isBefore(LocalDateTime.now().minus(PROFILE_REFRESH_INTERVAL));
+    }
 
     /**
      * - Chức năng: Gọi mô hình Google Gemini để chuyển văn bản thành Vector 768 chiều, kèm cơ chế tự động dự phòng.
@@ -623,7 +651,7 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
                 "Chưa có sản phẩm trong giỏ"
         );
 
-        UserAiProfile profile = userAiProfileRepository.findByUserId(user.getId())
+        UserAiProfile profile = userAiProfileRepository.findByUserIdForUpdate(user.getId())
                 .orElse(UserAiProfile.builder().user(user).build());
 
         profile.setPersonaText(personaText);
