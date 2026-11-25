@@ -55,3 +55,7 @@ tài liệu/
 
 ### Local working documents ###
 /docs/YEU_CAU_HE_THONG_VA_QUY_TAC_NGHIEP_VU.md
+
+### Local Playwright E2E UI Tests ###
+/e2e-playwright/
+
