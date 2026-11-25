@@ -114,13 +114,14 @@ public class ProductReviewService {
                                 Nhiệm vụ của bạn là nhận dữ liệu thống kê và các trích đoạn phản hồi của khách hàng,
                                 sau đó đưa ra báo cáo tổng hợp ngắn gọn, súc tích, khách quan bằng tiếng Việt
                                 theo đúng 3 mục yêu cầu (mỗi mục 2-4 ý gạch đầu dòng trọng tâm).
+                                Lưu ý quan trọng: Nếu một nhóm đánh giá (tích cực/trung lập/tiêu cực) không có bình luận chữ hoặc chỉ có chấm sao không kèm nhận xét, hãy nêu rõ lý do cụ thể (ví dụ: khách hàng chỉ chấm điểm sao mà không để lại bình luận chi tiết, hoặc trong kỳ chưa phát sinh phản hồi ở nhóm mức sao đó) thay vì bỏ trống hoặc trả lời chung chung.
                                 """)
                             .user(cleanPrompt)
                             .call()
                             .content()
             );
             try {
-                String answer = future.get(14, TimeUnit.SECONDS);
+                String answer = future.get(18, TimeUnit.SECONDS);
                 if (answer != null && !answer.isBlank()) {
                     String result = answer.trim();
                     if (aiSummaryCache.size() > 100) {
@@ -149,7 +150,12 @@ public class ProductReviewService {
         String totalLine = "";
         String avgLine = "";
         String positiveRatioLine = "";
+        String neutralRatioLine = "";
         String negativeRatioLine = "";
+        String commentCoverageLine = "";
+        String noNegativeReason = "";
+        String noNeutralReason = "";
+        String noPositiveReason = "";
 
         int section = 0; // 1: negative, 2: neutral, 3: positive
         for (String rawLine : prompt.split("\\R")) {
@@ -158,8 +164,12 @@ public class ProductReviewService {
                 totalLine = line.substring(2).trim();
             } else if (line.startsWith("- Điểm đánh giá trung bình:")) {
                 avgLine = line.substring(2).trim();
+            } else if (line.startsWith("- Số đánh giá có nội dung bình luận:")) {
+                commentCoverageLine = line.substring(2).trim();
             } else if (line.startsWith("- Tỉ lệ hài lòng")) {
                 positiveRatioLine = line.substring(2).trim();
+            } else if (line.startsWith("- Tỉ lệ trung lập")) {
+                neutralRatioLine = line.substring(2).trim();
             } else if (line.startsWith("- Tỉ lệ chưa hài lòng")) {
                 negativeRatioLine = line.substring(2).trim();
             } else if (line.contains("DANH SÁCH MẪU BÌNH LUẬN TIÊU CỰC")) {
@@ -173,54 +183,76 @@ public class ProductReviewService {
             } else if (line.startsWith("- [")) {
                 String cleaned = line.replaceFirst("^-\\s*\\[[0-9★]+]\\s*", "").trim();
                 if (!cleaned.isEmpty()) {
-                    if (section == 1 && negativeSamples.size() < 3) {
+                    if (section == 1 && negativeSamples.size() < 4) {
                         negativeSamples.add(cleaned);
-                    } else if (section == 2 && neutralSamples.size() < 2) {
+                    } else if (section == 2 && neutralSamples.size() < 3) {
                         neutralSamples.add(cleaned);
-                    } else if (section == 3 && positiveSamples.size() < 3) {
+                    } else if (section == 3 && positiveSamples.size() < 4) {
                         positiveSamples.add(cleaned);
                     }
                 }
+            } else if (section == 1 && !line.isEmpty() && noNegativeReason.isEmpty()) {
+                noNegativeReason = line;
+            } else if (section == 2 && !line.isEmpty() && noNeutralReason.isEmpty()) {
+                noNeutralReason = line;
+            } else if (section == 3 && !line.isEmpty() && noPositiveReason.isEmpty()) {
+                noPositiveReason = line;
             }
         }
 
         StringBuilder sb = new StringBuilder();
-        sb.append("📊 TỔNG QUAN CHẤT LƯỢNG TRONG KỲ\n");
+        sb.append("📊 TỔNG QUAN DỮ LIỆU ĐÁNH GIÁ TRONG KỲ (Bản tổng hợp phân tích hệ thống)\n");
         if (!totalLine.isEmpty()) sb.append("- ").append(totalLine).append("\n");
         if (!avgLine.isEmpty()) sb.append("- ").append(avgLine).append("\n");
+        if (!commentCoverageLine.isEmpty()) sb.append("- ").append(commentCoverageLine).append("\n");
         if (!positiveRatioLine.isEmpty()) sb.append("- ").append(positiveRatioLine).append("\n");
+        if (!neutralRatioLine.isEmpty()) sb.append("- ").append(neutralRatioLine).append("\n");
         if (!negativeRatioLine.isEmpty()) sb.append("- ").append(negativeRatioLine).append("\n\n");
 
         sb.append("1. 🌟 ĐIỂM SÁNG KHÁCH HÀNG KHEN NGỢI NHIỀU NHẤT\n");
         if (!positiveSamples.isEmpty()) {
-            sb.append("- Đa số khách hàng đánh giá tích cực về chất liệu vải, form dáng chuẩn và đóng gói cẩn thận.\n");
+            sb.append("- Khách hàng để lại phản hồi tích cực về chất lượng sản phẩm, kiểu dáng và dịch vụ của cửa hàng.\n");
             for (String sample : positiveSamples) {
-                sb.append("- Ghi nhận thực tế: \"").append(sample).append("\"\n");
+                sb.append("- Trích dẫn đánh giá thực tế: \"").append(sample).append("\"\n");
             }
+        } else if (!noPositiveReason.isEmpty()) {
+            sb.append("- Lý do chưa có nội dung khen ngợi chi tiết: ").append(noPositiveReason).append("\n");
         } else {
-            sb.append("- Chưa ghi nhận bình luận khen ngợi chi tiết trong khoảng thời gian này.\n");
+            sb.append("- Lý do chưa có nội dung khen ngợi chi tiết: Các lượt đánh giá 4-5 sao trong kỳ chỉ chấm điểm sao mà chưa để lại bình luận văn bản, hoặc chưa phát sinh đánh giá 4-5 sao.\n");
         }
 
-        sb.append("\n2. ⚠️ CÁC VẤN ĐỀ KHÁCH HÀNG PHÀN NÀN NHẤT\n");
+        sb.append("\n2. ⚠️ CÁC VẤN ĐỀ KHÁCH HÀNG PHÀN NÀN & GÓP Ý\n");
         if (!negativeSamples.isEmpty() || !neutralSamples.isEmpty()) {
             for (String sample : negativeSamples) {
-                sb.append("- Phản ánh cần lưu ý (1-2★): \"").append(sample).append("\"\n");
+                sb.append("- Phản ánh tiêu cực cần xử lý (1-2★): \"").append(sample).append("\"\n");
             }
             for (String sample : neutralSamples) {
-                sb.append("- Góp ý mức trung bình (3★): \"").append(sample).append("\"\n");
+                sb.append("- Góp ý mức trung lập (3★): \"").append(sample).append("\"\n");
+            }
+            if (negativeSamples.isEmpty() && !noNegativeReason.isEmpty()) {
+                sb.append("- Nhóm 1-2★: ").append(noNegativeReason).append("\n");
             }
         } else {
-            sb.append("- Không có phản hồi tiêu cực (1-2★) nào được ghi nhận trong kỳ báo cáo này.\n");
+            if (!noNegativeReason.isEmpty()) {
+                sb.append("- Nhóm 1-2★ (Tiêu cực): ").append(noNegativeReason).append("\n");
+            } else {
+                sb.append("- Nhóm 1-2★ (Tiêu cực): Không phát sinh phản hồi tiêu cực nào trong khoảng thời gian đã chọn.\n");
+            }
+            if (!noNeutralReason.isEmpty()) {
+                sb.append("- Nhóm 3★ (Trung lập): ").append(noNeutralReason).append("\n");
+            }
         }
 
-        sb.append("\n3. 💡 HÀNH ĐỘNG ĐỀ XUẤT CHO SHOP\n");
+        sb.append("\n3. 💡 HÀNH ĐỘNG ĐỀ XUẤT CHO BAN QUẢN TRỊ\n");
         if (!negativeSamples.isEmpty()) {
-            sb.append("- Kiểm tra lại quy trình QC (đường may, kích cỡ size, màu sắc thực tế) đối với các sản phẩm có đánh giá 1-2 sao.\n");
-            sb.append("- Chủ động liên hệ CSKH hỗ trợ đổi trả/voucher xin lỗi cho khách hàng có trải nghiệm chưa tốt.\n");
+            sb.append("- Rà soát ngay chất lượng sản phẩm, bảng size và quy trình đóng gói đối với các mã hàng bị đánh giá 1-2 sao ở trên.\n");
+            sb.append("- Chủ động liên hệ bộ phận CSKH để hỗ trợ đổi trả hoặc gửi voucher khắc phục trải nghiệm cho khách hàng.\n");
+        } else if (!neutralSamples.isEmpty()) {
+            sb.append("- Xem xét các góp ý 3 sao để tinh chỉnh mô tả sản phẩm, hình ảnh và tư vấn size sát thực tế hơn.\n");
         } else {
-            sb.append("- Tiếp tục duy trì tiêu chuẩn chất lượng sản phẩm và tốc độ đóng gói, giao hàng hiện tại.\n");
+            sb.append("- Duy trì chất lượng sản phẩm, quy trình kiểm hàng (QC) và tốc độ giao hàng hiện tại.\n");
         }
-        sb.append("- Khuyến khích khách hàng đính kèm hình ảnh thực tế khi đánh giá để tăng độ tin cậy cho sản phẩm.");
+        sb.append("- Khuyến khích khách hàng viết nhận xét chi tiết kèm hình ảnh thực tế (ví dụ: tặng xu/voucher cho đánh giá đủ chữ và ảnh) để làm giàu nguồn dữ liệu phân tích cho các kỳ tiếp theo.");
 
         return sb.toString();
     }
