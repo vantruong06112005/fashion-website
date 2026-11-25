@@ -14,6 +14,7 @@ import iuh.fit.fashionwebsite.repository.OrderItemRepository;
 import iuh.fit.fashionwebsite.repository.PaymentTransactionRepository;
 import iuh.fit.fashionwebsite.repository.ProductVariantRepository;
 import iuh.fit.fashionwebsite.service.shipping.GhnService;
+import iuh.fit.fashionwebsite.service.voucher.VoucherService;
 import iuh.fit.fashionwebsite.util.VNPayUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +44,7 @@ public class VNPayService {
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
     private final GhnService ghnService;
+    private final VoucherService voucherService;
 
     public String createVnPayPayment(
             Order order,
@@ -133,6 +135,9 @@ public class VNPayService {
             order.setPaymentStatus(PaymentStatus.PAID);
             order.setOrderStatus(OrderStatus.PROCESSING);
 
+            // Xác nhận thanh toán thành công: Chính thức tính lượt dùng cho voucher
+            voucherService.confirmVoucherPayment(order);
+
             List<OrderItem> orderItems = orderItemRepository.findAllByOrderId(order.getId());
             try {
                 GhnOrderResponse ghnResponse = ghnService.createGhnOrder(order, orderItems);
@@ -156,6 +161,9 @@ public class VNPayService {
                 order.setPaymentStatus(PaymentStatus.FAILED);
                 order.setOrderStatus(OrderStatus.CANCELLED);
                 restock(orderItemRepository.findAllByOrderId(order.getId()));
+
+                // Rollback hoàn lại lượt dùng voucher (nếu đơn có áp dụng voucher)
+                voucherService.rollbackVoucher(order);
                 paymentTransactionRepository.save(transaction);
                 throw new AppException(ErrorCode.CREATE_ORDER_GHN_ERROR);
             }
@@ -165,6 +173,9 @@ public class VNPayService {
             order.setPaymentStatus(PaymentStatus.FAILED);
             order.setOrderStatus(OrderStatus.CANCELLED);
             restock(orderItemRepository.findAllByOrderId(order.getId()));
+
+            // Rollback hoàn lại lượt dùng voucher (nếu đơn có áp dụng voucher)
+            voucherService.rollbackVoucher(order);
         }
 
         paymentTransactionRepository.save(transaction);

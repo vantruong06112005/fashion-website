@@ -13,6 +13,7 @@ import java.util.List;
 public class ProductReviewResponse {
     private Long id;
     private Long productId;
+    private String productName;
     private Long userId;
     private String userName;
     private String fullName;

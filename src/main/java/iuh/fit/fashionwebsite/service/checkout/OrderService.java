@@ -24,6 +24,7 @@ import iuh.fit.fashionwebsite.service.product.ProductPricingService;
 import iuh.fit.fashionwebsite.service.shipping.GhnOrderCodeGenerator;
 import iuh.fit.fashionwebsite.service.shipping.GhnService;
 import iuh.fit.fashionwebsite.service.user.UserService;
+import iuh.fit.fashionwebsite.service.voucher.VoucherService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -70,6 +71,7 @@ public class OrderService {
     private final PaymentTransactionRepository paymentTransactionRepository;
     private final VNPayService vnPayService;
     private final CartService cartService;
+    private final VoucherService voucherService;
 
     private static final int ORDER_PAGE_SIZE = 10;
 
@@ -361,7 +363,28 @@ public class OrderService {
             subtotal = subtotal.add(lineTotal);
         }
         decreaseStock(cartItems);
-        BigDecimal discountAmount = calculateOrderOfferDiscount(request.getSpecialOfferId(), subtotal);
+
+        // Tính tiền giảm giá: Nếu có cả Khuyến mãi (SpecialOffer) và Voucher thì chỉ lấy 1 mức giảm cao hơn
+        boolean hasVoucherCode = request.getVoucherCode() != null && !request.getVoucherCode().trim().isEmpty();
+        BigDecimal voucherDiscount = BigDecimal.ZERO;
+        if (hasVoucherCode) {
+            voucherDiscount = voucherService.calculateDiscount(
+                    iuh.fit.fashionwebsite.dto.voucher.ValidateVoucherRequest.builder()
+                            .code(request.getVoucherCode().trim())
+                            .subtotal(subtotal)
+                            .build(),
+                    user.getId()
+            ).getDiscountAmount();
+        }
+        BigDecimal offerDiscount = request.getSpecialOfferId() != null
+                ? calculateOrderOfferDiscount(request.getSpecialOfferId(), subtotal)
+                : BigDecimal.ZERO;
+
+        boolean useVoucher = hasVoucherCode
+                && voucherDiscount.compareTo(offerDiscount) >= 0
+                && voucherDiscount.compareTo(BigDecimal.ZERO) > 0;
+        BigDecimal discountAmount = useVoucher ? voucherDiscount : offerDiscount;
+
         BigDecimal productDiscountAmount =
                 originalSubtotal.subtract(subtotal).max(BigDecimal.ZERO);
 
@@ -471,6 +494,11 @@ public class OrderService {
             cartService.clear();
         }
 
+        // Chỉ áp dụng và trừ lượt Voucher khi Voucher là nguồn giảm giá cao hơn được chọn
+        if (useVoucher) {
+            voucherService.applyVoucherForOrder(request.getVoucherCode().trim(), user, savedOrder, subtotal, isCod);
+        }
+
         OrderResponse response = orderMapper.toOrderResponse(savedOrder);
         response.setPaymentUrl(paymentTransaction.getPayUrl());
         return response;
@@ -576,6 +604,9 @@ public class OrderService {
             order.setPaymentStatus(PaymentStatus.PAID);
             order.setOrderStatus(OrderStatus.DELIVERED);
 
+            // Xác nhận thanh toán thành công cho đơn COD: Chính thức tính lượt dùng voucher
+            voucherService.confirmVoucherPayment(order);
+
             if (transaction.getStatus() == TransactionStatus.PENDING) {
                 transaction.setStatus(TransactionStatus.SUCCESS);
                 transaction.setPaidAt(LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")));
@@ -669,6 +700,9 @@ public class OrderService {
 
         transaction.setStatus(TransactionStatus.FAILED);
         paymentTransactionRepository.save(transaction);
+
+        // Rollback hoàn lại lượt dùng voucher (nếu đơn có áp dụng voucher)
+        voucherService.rollbackVoucher(order);
         order.setPaymentStatus(PaymentStatus.FAILED);
         order.setOrderStatus(OrderStatus.CANCELLED);
     }

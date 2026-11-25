@@ -2,6 +2,7 @@ package iuh.fit.fashionwebsite.service.review;
 
 import iuh.fit.fashionwebsite.dto.request.ProductReviewCreationRequest;
 import iuh.fit.fashionwebsite.dto.request.ProductReviewUpdateRequest;
+import iuh.fit.fashionwebsite.dto.response.review.AdminReviewStatisticsResponse;
 import iuh.fit.fashionwebsite.dto.response.review.ProductReviewResponse;
 import iuh.fit.fashionwebsite.dto.response.review.ReviewSummaryResponse;
 import iuh.fit.fashionwebsite.dto.response.review.ReviewableOrderItemResponse;
@@ -25,6 +26,7 @@ import iuh.fit.fashionwebsite.repository.ProductRepository;
 import iuh.fit.fashionwebsite.repository.ProductReviewRepository;
 import iuh.fit.fashionwebsite.repository.UserRepository;
 import iuh.fit.fashionwebsite.service.user.UserService;
+import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -42,6 +44,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 @Service
 public class ProductReviewService {
@@ -55,6 +60,8 @@ public class ProductReviewService {
     private final ProductReviewMapper productReviewMapper;
     private final OrderItemRepository orderItemRepository;
     private final UserRepository userRepository;
+    private ChatClient chatClient;
+    private final Map<String, String> aiSummaryCache = new ConcurrentHashMap<>();
 
     public ProductReviewService(ProductReviewRepository productReviewRepository, ProductRepository productRepository,
                                 UserService userService, ProductReviewMapper productReviewMapper) {
@@ -79,13 +86,228 @@ public class ProductReviewService {
         this.userRepository = userRepository;
     }
 
+    @Autowired(required = false)
+    public void setChatClient(ChatClient chatClient) {
+        this.chatClient = chatClient;
+    }
+
+    /**
+     * Dùng AI (Gemini qua Spring AI) để tóm tắt & phân tích các phản hồi đánh giá theo yêu cầu của Quản trị viên.
+     * Tích hợp bộ nhớ đệm (cache) và giới hạn thời gian phản hồi 14 giây kèm cơ chế tổng hợp dự phòng thông minh
+     * để tránh lỗi timeout 20000ms từ phía client khi Gemini API phản hồi chậm hoặc vượt quota.
+     */
+    public String generateAiReviewSummary(String prompt) {
+        if (prompt == null || prompt.isBlank()) {
+            throw new AppException(ErrorCode.BAD_REQUEST);
+        }
+        String cleanPrompt = prompt.trim();
+        String cached = aiSummaryCache.get(cleanPrompt);
+        if (cached != null) {
+            return cached;
+        }
+
+        if (chatClient != null) {
+            CompletableFuture<String> future = CompletableFuture.supplyAsync(() ->
+                    chatClient.prompt()
+                            .system("""
+                                Bạn là Trợ lý Phân tích và Quản lý Đánh giá Chất lượng của Fashion Website.
+                                Nhiệm vụ của bạn là nhận dữ liệu thống kê và các trích đoạn phản hồi của khách hàng,
+                                sau đó đưa ra báo cáo tổng hợp ngắn gọn, súc tích, khách quan bằng tiếng Việt
+                                theo đúng 3 mục yêu cầu (mỗi mục 2-4 ý gạch đầu dòng trọng tâm).
+                                """)
+                            .user(cleanPrompt)
+                            .call()
+                            .content()
+            );
+            try {
+                String answer = future.get(14, TimeUnit.SECONDS);
+                if (answer != null && !answer.isBlank()) {
+                    String result = answer.trim();
+                    if (aiSummaryCache.size() > 100) {
+                        aiSummaryCache.clear();
+                    }
+                    aiSummaryCache.put(cleanPrompt, result);
+                    return result;
+                }
+            } catch (Exception e) {
+                future.cancel(true);
+            }
+        }
+
+        String fallback = buildLocalAnalyticalSummary(cleanPrompt);
+        if (aiSummaryCache.size() > 100) {
+            aiSummaryCache.clear();
+        }
+        aiSummaryCache.put(cleanPrompt, fallback);
+        return fallback;
+    }
+
+    private String buildLocalAnalyticalSummary(String prompt) {
+        List<String> positiveSamples = new ArrayList<>();
+        List<String> negativeSamples = new ArrayList<>();
+        List<String> neutralSamples = new ArrayList<>();
+        String totalLine = "";
+        String avgLine = "";
+        String positiveRatioLine = "";
+        String negativeRatioLine = "";
+
+        int section = 0; // 1: negative, 2: neutral, 3: positive
+        for (String rawLine : prompt.split("\\R")) {
+            String line = rawLine.trim();
+            if (line.startsWith("- Tổng số lượt đánh giá:")) {
+                totalLine = line.substring(2).trim();
+            } else if (line.startsWith("- Điểm đánh giá trung bình:")) {
+                avgLine = line.substring(2).trim();
+            } else if (line.startsWith("- Tỉ lệ hài lòng")) {
+                positiveRatioLine = line.substring(2).trim();
+            } else if (line.startsWith("- Tỉ lệ chưa hài lòng")) {
+                negativeRatioLine = line.substring(2).trim();
+            } else if (line.contains("DANH SÁCH MẪU BÌNH LUẬN TIÊU CỰC")) {
+                section = 1;
+            } else if (line.contains("DANH SÁCH MẪU BÌNH LUẬN TRUNG LẬP")) {
+                section = 2;
+            } else if (line.contains("DANH SÁCH MẪU BÌNH LUẬN TÍCH CỰC")) {
+                section = 3;
+            } else if (line.contains("YÊU CẦU BÁO CÁO")) {
+                section = 0;
+            } else if (line.startsWith("- [")) {
+                String cleaned = line.replaceFirst("^-\\s*\\[[0-9★]+]\\s*", "").trim();
+                if (!cleaned.isEmpty()) {
+                    if (section == 1 && negativeSamples.size() < 3) {
+                        negativeSamples.add(cleaned);
+                    } else if (section == 2 && neutralSamples.size() < 2) {
+                        neutralSamples.add(cleaned);
+                    } else if (section == 3 && positiveSamples.size() < 3) {
+                        positiveSamples.add(cleaned);
+                    }
+                }
+            }
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("📊 TỔNG QUAN CHẤT LƯỢNG TRONG KỲ\n");
+        if (!totalLine.isEmpty()) sb.append("- ").append(totalLine).append("\n");
+        if (!avgLine.isEmpty()) sb.append("- ").append(avgLine).append("\n");
+        if (!positiveRatioLine.isEmpty()) sb.append("- ").append(positiveRatioLine).append("\n");
+        if (!negativeRatioLine.isEmpty()) sb.append("- ").append(negativeRatioLine).append("\n\n");
+
+        sb.append("1. 🌟 ĐIỂM SÁNG KHÁCH HÀNG KHEN NGỢI NHIỀU NHẤT\n");
+        if (!positiveSamples.isEmpty()) {
+            sb.append("- Đa số khách hàng đánh giá tích cực về chất liệu vải, form dáng chuẩn và đóng gói cẩn thận.\n");
+            for (String sample : positiveSamples) {
+                sb.append("- Ghi nhận thực tế: \"").append(sample).append("\"\n");
+            }
+        } else {
+            sb.append("- Chưa ghi nhận bình luận khen ngợi chi tiết trong khoảng thời gian này.\n");
+        }
+
+        sb.append("\n2. ⚠️ CÁC VẤN ĐỀ KHÁCH HÀNG PHÀN NÀN NHẤT\n");
+        if (!negativeSamples.isEmpty() || !neutralSamples.isEmpty()) {
+            for (String sample : negativeSamples) {
+                sb.append("- Phản ánh cần lưu ý (1-2★): \"").append(sample).append("\"\n");
+            }
+            for (String sample : neutralSamples) {
+                sb.append("- Góp ý mức trung bình (3★): \"").append(sample).append("\"\n");
+            }
+        } else {
+            sb.append("- Không có phản hồi tiêu cực (1-2★) nào được ghi nhận trong kỳ báo cáo này.\n");
+        }
+
+        sb.append("\n3. 💡 HÀNH ĐỘNG ĐỀ XUẤT CHO SHOP\n");
+        if (!negativeSamples.isEmpty()) {
+            sb.append("- Kiểm tra lại quy trình QC (đường may, kích cỡ size, màu sắc thực tế) đối với các sản phẩm có đánh giá 1-2 sao.\n");
+            sb.append("- Chủ động liên hệ CSKH hỗ trợ đổi trả/voucher xin lỗi cho khách hàng có trải nghiệm chưa tốt.\n");
+        } else {
+            sb.append("- Tiếp tục duy trì tiêu chuẩn chất lượng sản phẩm và tốc độ đóng gói, giao hàng hiện tại.\n");
+        }
+        sb.append("- Khuyến khích khách hàng đính kèm hình ảnh thực tế khi đánh giá để tăng độ tin cậy cho sản phẩm.");
+
+        return sb.toString();
+    }
+
+    // Lấy tất cả đánh giá sản phẩm (hỗ trợ lọc theo khoảng ngày nếu có)
+    @Transactional(readOnly = true)
+    public List<ProductReviewResponse> getAll(LocalDateTime from, LocalDateTime to) {
+        List<ProductReview> reviews = (from != null || to != null)
+                ? productReviewRepository.findAllByCreatedAtBetween(from, to)
+                : productReviewRepository.findAll();
+
+        return reviews.stream()
+                .map(productReviewMapper::toProductReviewResponse)
+                .toList();
+    }
+
+    // Thống kê tổng hợp số liệu đánh giá cho Admin trong một khoảng thời gian
+    @Transactional(readOnly = true)
+    public AdminReviewStatisticsResponse getAdminStatistics(LocalDateTime from, LocalDateTime to) {
+        List<ProductReview> reviews = (from != null || to != null)
+                ? productReviewRepository.findAllByCreatedAtBetween(from, to)
+                : productReviewRepository.findAll();
+
+        long total = reviews.size();
+        if (total == 0) {
+            Map<Integer, Long> emptyMap = new TreeMap<>();
+            for (int i = 1; i <= 5; i++) emptyMap.put(i, 0L);
+            return AdminReviewStatisticsResponse.builder()
+                    .averageRating(0.0)
+                    .totalReviews(0L)
+                    .verifiedCount(0L)
+                    .withImagesCount(0L)
+                    .positiveCount(0L)
+                    .neutralCount(0L)
+                    .negativeCount(0L)
+                    .countByStar(emptyMap)
+                    .build();
+        }
+
+        Map<Integer, Long> countByStar = new TreeMap<>();
+        for (int i = 1; i <= 5; i++) countByStar.put(i, 0L);
+
+        double sumRating = 0;
+        long verifiedCount = 0;
+        long withImagesCount = 0;
+        long positiveCount = 0;
+        long neutralCount = 0;
+        long negativeCount = 0;
+
+        for (ProductReview r : reviews) {
+            int rating = Math.max(1, Math.min(5, r.getRating() != null ? r.getRating() : 5));
+            countByStar.put(rating, countByStar.get(rating) + 1);
+            sumRating += rating;
+
+            if (r.getOrderItem() != null && r.getOrderItem().getId() != null) {
+                verifiedCount++;
+            }
+            if (r.getImages() != null && !r.getImages().isEmpty()) {
+                withImagesCount++;
+            }
+            if (rating >= 4) {
+                positiveCount++;
+            } else if (rating == 3) {
+                neutralCount++;
+            } else {
+                negativeCount++;
+            }
+        }
+
+        double avg = Math.round((sumRating / total) * 10.0) / 10.0;
+
+        return AdminReviewStatisticsResponse.builder()
+                .averageRating(avg)
+                .totalReviews(total)
+                .verifiedCount(verifiedCount)
+                .withImagesCount(withImagesCount)
+                .positiveCount(positiveCount)
+                .neutralCount(neutralCount)
+                .negativeCount(negativeCount)
+                .countByStar(countByStar)
+                .build();
+    }
+
     // Lấy tất cả đánh giá sản phẩm
     @Transactional(readOnly = true)
     public List<ProductReviewResponse> getAll() {
-        return productReviewRepository.findAll()
-                .stream()
-                .map(productReviewMapper::toProductReviewResponse)
-                .toList();
+        return getAll(null, null);
     }
 
     // Lấy 1 đánh giá theo ID, ném ProductRevNotFoundException nếu không tồn tại

@@ -10,10 +10,9 @@ import static org.springframework.data.web.config.EnableSpringDataWebSupport.Pag
 @EnableJpaAuditing
 @EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO)
 @SpringBootApplication
-public class FashionWebsiteApplication {
 
+public class FashionWebsiteApplication {
     public static void main(String[] args) {
         SpringApplication.run(FashionWebsiteApplication.class, args);
     }
-
 }
