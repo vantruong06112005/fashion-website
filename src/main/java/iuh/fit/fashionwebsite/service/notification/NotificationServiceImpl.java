@@ -36,8 +36,12 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public Page<NotificationResponse> getMyNotifications(String username, Pageable pageable) {
+        try {
+            repo.deleteLegacyVipNotifications();
+        } catch (Exception ignored) {
+        }
         return repo.findByUsernameOrderByCreatedAtDesc(username, pageable)
                 .map(mapper::toResponse);
     }

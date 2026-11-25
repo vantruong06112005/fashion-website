@@ -18,6 +18,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/vouchers")
@@ -44,7 +45,7 @@ public class VoucherController {
     }
 
     /**
-     * 2. Lấy danh sách voucher công khai đang có hiệu lực (kèm số lượt dùng còn lại của tài khoản)
+     * 2. Lấy danh sách voucher công khai đang có hiệu lực (kèm số lượt dùng còn lại và trạng thái đã lưu vào ví)
      */
     @GetMapping("/available")
     public ApiResponse<List<VoucherResponse>> getAvailableVouchers() {
@@ -60,6 +61,46 @@ public class VoucherController {
                 .code(200)
                 .message("Lấy danh sách voucher thành công")
                 .data(voucherService.getAvailableVouchers(userId))
+                .build();
+    }
+
+    /**
+     * 2b. Lấy danh sách voucher trong Ví cá nhân của tài khoản đang đăng nhập
+     */
+    @GetMapping("/my-vouchers")
+    public ApiResponse<List<VoucherResponse>> getMyVouchers() {
+        User currentUser = userService.getCurrentUserEntity();
+        return ApiResponse.<List<VoucherResponse>>builder()
+                .code(200)
+                .message("Lấy danh sách Ví Voucher thành công")
+                .data(voucherService.getMyVouchers(currentUser.getId()))
+                .build();
+    }
+
+    /**
+     * 2c. Lưu voucher vào Ví cá nhân theo ID
+     */
+    @PostMapping("/{id}/claim")
+    public ApiResponse<VoucherResponse> claimVoucher(@PathVariable Long id) {
+        User currentUser = userService.getCurrentUserEntity();
+        return ApiResponse.<VoucherResponse>builder()
+                .code(200)
+                .message("Đã lưu mã giảm giá vào Ví Voucher của bạn")
+                .data(voucherService.claimVoucher(id, currentUser))
+                .build();
+    }
+
+    /**
+     * 2d. Nhập mã code để lưu voucher vào Ví cá nhân
+     */
+    @PostMapping("/claim-code")
+    public ApiResponse<VoucherResponse> claimVoucherByCode(@RequestBody Map<String, String> body) {
+        User currentUser = userService.getCurrentUserEntity();
+        String code = body != null ? body.get("code") : null;
+        return ApiResponse.<VoucherResponse>builder()
+                .code(200)
+                .message("Đã lưu mã giảm giá vào Ví Voucher của bạn")
+                .data(voucherService.claimVoucherByCode(code, currentUser))
                 .build();
     }
 

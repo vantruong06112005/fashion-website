@@ -64,6 +64,7 @@ public class InitData implements CommandLineRunner {
     private final NotificationRepository notificationRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final VoucherRepository voucherRepository;
+    private final UserVoucherRepository userVoucherRepository;
     private final PasswordEncoder passwordEncoder;
     private final EntityManager entityManager;
 
@@ -202,15 +203,28 @@ public class InitData implements CommandLineRunner {
         return saved;
     }
 
+    private void seedUserVoucher(User user, Voucher voucher, LocalDateTime claimedAt) {
+        if (user == null || voucher == null) return;
+        UserVoucher uv = userVoucherRepository.findByUserIdAndVoucherId(user.getId(), voucher.getId())
+                .orElse(new UserVoucher());
+        uv.setUser(user);
+        uv.setVoucher(voucher);
+        uv.setClaimedAt(claimedAt);
+        uv.setCreatedAt(claimedAt);
+        uv.setUpdatedAt(claimedAt);
+        UserVoucher saved = userVoucherRepository.save(uv);
+        trackSeeded(saved, saved.getId());
+    }
+
     private void seedAllVouchers() {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime oneYearLater = now.plusYears(1);
         LocalDateTime sixMonthsAgo = now.minusMonths(6);
 
-        seedVoucher(
+        Voucher vWelcome = seedVoucher(
                 "WELCOME50K",
-                "Ưu đãi chào mừng khách hàng mới",
-                "Giảm ngay 50.000đ cho đơn hàng thời trang từ 300.000đ khi mua sắm tại cửa hàng.",
+                "Ưu đãi tài khoản mới chưa có đơn hàng",
+                "Giảm ngay 50.000đ cho đơn hàng đầu tiên từ 300.000đ dành cho tài khoản mới chưa có đơn hàng nào.",
                 DiscountType.FIXED_AMOUNT,
                 new BigDecimal("50000"),
                 null,
@@ -225,7 +239,7 @@ public class InitData implements CommandLineRunner {
                 sixMonthsAgo
         );
 
-        seedVoucher(
+        Voucher vFashion10 = seedVoucher(
                 "FASHION10",
                 "Voucher giảm 10% bộ sưu tập mới",
                 "Giảm 10% tối đa 100.000đ cho mọi đơn hàng từ 250.000đ.",
@@ -235,7 +249,7 @@ public class InitData implements CommandLineRunner {
                 new BigDecimal("250000"),
                 500,
                 42,
-                2,
+                1,
                 sixMonthsAgo,
                 oneYearLater,
                 VoucherStatus.ACTIVE,
@@ -271,24 +285,32 @@ public class InitData implements CommandLineRunner {
                 new BigDecimal("200000"),
                 300,
                 88,
-                3,
+                1,
                 sixMonthsAgo,
                 oneYearLater,
                 VoucherStatus.ACTIVE,
                 sixMonthsAgo,
                 sixMonthsAgo
         );
+
+        // Chỉ tặng Ví Voucher WELCOME50K cho các tài khoản khách hàng chưa có đơn hàng nào
+        List<User> customerUsers = List.of(truong01, an01, binh01, cuong01, dung01, ha01, lan01, mai01, nam01);
+        for (User customer : customerUsers) {
+            if (customer != null && !orderRepository.existsByUserId(customer.getId())) {
+                seedUserVoucher(customer, vWelcome, sixMonthsAgo);
+            }
+        }
+        seedUserVoucher(truong01, vFashion10, now.minusDays(5));
+        seedUserVoucher(an01, vFashion10, now.minusDays(3));
     }
 
     private void seedRealtimeNotificationsAndChat() {
+        notificationRepository.deleteLegacyVipNotifications();
+
         seedNotification("truong01", NotificationType.ORDER_STATUS,
                 "Đơn hàng #1 đã được cập nhật",
                 "Trạng thái mới: DELIVERED — Đơn hàng của bạn đã giao thành công.",
                 1L, false);
-        seedNotification("truong01", NotificationType.PROMOTION,
-                "Ưu đãi thành viên VIP 15%",
-                "Nhập mã VIP15 khi thanh toán bộ sưu tập Thu Đông Minimalist.",
-                null, false);
         seedNotification("an01", NotificationType.ORDER_STATUS,
                 "Đơn hàng #2 đang vận chuyển",
                 "Trạng thái mới: SHIPPING — Đơn vị vận chuyển GHN đã nhận kiện hàng.",
