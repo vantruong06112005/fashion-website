@@ -1,0 +1,2187 @@
+{
+  "controllers": [
+    {
+      "class": "AiController",
+      "rel_path": "controller/ai/AiController.java",
+      "base_url": "/ai",
+      "endpoints": [
+        {
+          "http": "POST",
+          "url": "/ai/advise",
+          "preauth": "Public / Authenticated",
+          "method": "advise"
+        }
+      ]
+    },
+    {
+      "class": "UserUnderstandingController",
+      "rel_path": "controller/ai/UserUnderstandingController.java",
+      "base_url": "/ai/understanding",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/ai/understanding/persona/{userId}",
+          "preauth": "Public / Authenticated",
+          "method": "getPersona"
+        },
+        {
+          "http": "POST",
+          "url": "/ai/understanding/persona/{userId}/rebuild",
+          "preauth": "Public / Authenticated",
+          "method": "rebuildPersona"
+        },
+        {
+          "http": "GET",
+          "url": "/ai/understanding/persona/{userId}/context",
+          "preauth": "Public / Authenticated",
+          "method": "getPersonaContext"
+        },
+        {
+          "http": "POST",
+          "url": "/ai/understanding/vector/sync-product/{productId}",
+          "preauth": "Public / Authenticated",
+          "method": "syncProductVector"
+        },
+        {
+          "http": "POST",
+          "url": "/ai/understanding/vector/sync-all-products",
+          "preauth": "Public / Authenticated",
+          "method": "syncAllProductsVector"
+        },
+        {
+          "http": "POST",
+          "url": "/ai/understanding/vector/sync-user/{userId}",
+          "preauth": "Public / Authenticated",
+          "method": "syncUserVector"
+        },
+        {
+          "http": "GET",
+          "url": "/ai/understanding/recommend/{userId}",
+          "preauth": "Public / Authenticated",
+          "method": "recommendPersonalized"
+        }
+      ]
+    },
+    {
+      "class": "AuthenticationController",
+      "rel_path": "controller/auth/AuthenticationController.java",
+      "base_url": "/auth",
+      "endpoints": []
+    },
+    {
+      "class": "CartController",
+      "rel_path": "controller/cart/CartController.java",
+      "base_url": "/cart",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/cart",
+          "preauth": "Public / Authenticated",
+          "method": "getMyCart"
+        },
+        {
+          "http": "POST",
+          "url": "/cart/items",
+          "preauth": "Public / Authenticated",
+          "method": "addItem"
+        },
+        {
+          "http": "PUT",
+          "url": "/cart/items/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "updateItem"
+        },
+        {
+          "http": "DELETE",
+          "url": "/cart/items/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "removeItem"
+        },
+        {
+          "http": "DELETE",
+          "url": "/cart/items",
+          "preauth": "Public / Authenticated",
+          "method": "clear"
+        }
+      ]
+    },
+    {
+      "class": "CategoryController",
+      "rel_path": "controller/category/CategoryController.java",
+      "base_url": "/categories",
+      "endpoints": [
+        {
+          "http": "POST",
+          "url": "/categories",
+          "preauth": "Public / Authenticated",
+          "method": "create"
+        },
+        {
+          "http": "GET",
+          "url": "/categories",
+          "preauth": "Public / Authenticated",
+          "method": "getAll"
+        },
+        {
+          "http": "GET",
+          "url": "/categories/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "getById"
+        },
+        {
+          "http": "PUT",
+          "url": "/categories/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "update"
+        },
+        {
+          "http": "DELETE",
+          "url": "/categories/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "delete"
+        }
+      ]
+    },
+    {
+      "class": "ChatController",
+      "rel_path": "controller/chat/ChatController.java",
+      "base_url": "",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/chat/history",
+          "preauth": "Public / Authenticated",
+          "method": "myHistory"
+        },
+        {
+          "http": "POST",
+          "url": "/chat/upload-image",
+          "preauth": "Public / Authenticated",
+          "method": "uploadChatImage"
+        },
+        {
+          "http": "GET",
+          "url": "/admin/chat/conversations",
+          "preauth": "Public / Authenticated",
+          "method": "conversations"
+        },
+        {
+          "http": "GET",
+          "url": "/admin/chat/{username}",
+          "preauth": "Public / Authenticated",
+          "method": "history"
+        }
+      ]
+    },
+    {
+      "class": "ChatWsController",
+      "rel_path": "controller/chat/ChatWsController.java",
+      "base_url": "",
+      "endpoints": []
+    },
+    {
+      "class": "OrderController",
+      "rel_path": "controller/checkout/OrderController.java",
+      "base_url": "/orders",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/orders/statistics/overview",
+          "preauth": "Public / Authenticated",
+          "method": "getOrderOverview"
+        },
+        {
+          "http": "GET",
+          "url": "/orders/statistics/revenue",
+          "preauth": "Public / Authenticated",
+          "method": "getAllOrders"
+        },
+        {
+          "http": "GET",
+          "url": "/orders/my-orders",
+          "preauth": "Public / Authenticated",
+          "method": "getMyOrders"
+        },
+        {
+          "http": "GET",
+          "url": "/orders/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "getOrderById"
+        },
+        {
+          "http": "POST",
+          "url": "/orders",
+          "preauth": "Public / Authenticated",
+          "method": "createOrder"
+        },
+        {
+          "http": "DELETE",
+          "url": "/orders/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "deleteOrder"
+        }
+      ]
+    },
+    {
+      "class": "OrderItemController",
+      "rel_path": "controller/checkout/OrderItemController.java",
+      "base_url": "/orderItems",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/orderItems",
+          "preauth": "Public / Authenticated",
+          "method": "getAllOrderItems"
+        },
+        {
+          "http": "GET",
+          "url": "/orderItems/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "getOrderItemById"
+        },
+        {
+          "http": "DELETE",
+          "url": "/orderItems/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "deleteOrderItem"
+        }
+      ]
+    },
+    {
+      "class": "PaymentMethodController",
+      "rel_path": "controller/checkout/PaymentMethodController.java",
+      "base_url": "/paymentMethods",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/paymentMethods",
+          "preauth": "Public / Authenticated",
+          "method": "getAllPaymentMethods"
+        },
+        {
+          "http": "GET",
+          "url": "/paymentMethods/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "getPaymentMethodById"
+        },
+        {
+          "http": "POST",
+          "url": "/paymentMethods",
+          "preauth": "Public / Authenticated",
+          "method": "createPaymentMethod"
+        },
+        {
+          "http": "PUT",
+          "url": "/paymentMethods/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "updatePaymentMethod"
+        },
+        {
+          "http": "DELETE",
+          "url": "/paymentMethods/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "deletePaymentMethod"
+        }
+      ]
+    },
+    {
+      "class": "PaymentTransactionController",
+      "rel_path": "controller/checkout/PaymentTransactionController.java",
+      "base_url": "/paymentTransactions",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/paymentTransactions",
+          "preauth": "Public / Authenticated",
+          "method": "getAllPaymentTransaction"
+        },
+        {
+          "http": "GET",
+          "url": "/paymentTransactions/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "getPaymentTransactionById"
+        },
+        {
+          "http": "DELETE",
+          "url": "/paymentTransactions/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "deletePaymentTransaction"
+        }
+      ]
+    },
+    {
+      "class": "VNPayController",
+      "rel_path": "controller/checkout/VNPayController.java",
+      "base_url": "/payment",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/payment/vn-pay-callback",
+          "preauth": "Public / Authenticated",
+          "method": "paymentReturn"
+        },
+        {
+          "http": "GET",
+          "url": "/payment/vn-pay-ipn",
+          "preauth": "Public / Authenticated",
+          "method": "paymentIpn"
+        }
+      ]
+    },
+    {
+      "class": "NotificationController",
+      "rel_path": "controller/notification/NotificationController.java",
+      "base_url": "",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/",
+          "preauth": "Public / Authenticated",
+          "method": "list"
+        },
+        {
+          "http": "GET",
+          "url": "/unread-count",
+          "preauth": "Public / Authenticated",
+          "method": "unread"
+        },
+        {
+          "http": "PATCH",
+          "url": "/{id}/read",
+          "preauth": "Public / Authenticated",
+          "method": "read"
+        },
+        {
+          "http": "PATCH",
+          "url": "/read-all",
+          "preauth": "Public / Authenticated",
+          "method": "readAll"
+        }
+      ]
+    },
+    {
+      "class": "ProductController",
+      "rel_path": "controller/product/ProductController.java",
+      "base_url": "/products",
+      "endpoints": [
+        {
+          "http": "POST",
+          "url": "/products",
+          "preauth": "Public / Authenticated",
+          "method": "create"
+        },
+        {
+          "http": "GET",
+          "url": "/products",
+          "preauth": "Public / Authenticated",
+          "method": "getAll"
+        },
+        {
+          "http": "GET",
+          "url": "/products/options",
+          "preauth": "Public / Authenticated",
+          "method": "getById"
+        },
+        {
+          "http": "GET",
+          "url": "/products/new",
+          "preauth": "Public / Authenticated",
+          "method": "getNew"
+        },
+        {
+          "http": "PUT",
+          "url": "/products/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "update"
+        },
+        {
+          "http": "DELETE",
+          "url": "/products/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "delete"
+        }
+      ]
+    },
+    {
+      "class": "ProductImageUploadController",
+      "rel_path": "controller/product/ProductImageUploadController.java",
+      "base_url": "/products/images",
+      "endpoints": [
+        {
+          "http": "POST",
+          "url": "/products/images/upload",
+          "preauth": "Public / Authenticated",
+          "method": "upload"
+        }
+      ]
+    },
+    {
+      "class": "ProductStatisticsController",
+      "rel_path": "controller/product/ProductStatisticsController.java",
+      "base_url": "/admin/dashboard/products",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/admin/dashboard/products",
+          "preauth": "Public / Authenticated",
+          "method": "getStatistics"
+        },
+        {
+          "http": "GET",
+          "url": "/admin/dashboard/products/stock-alerts",
+          "preauth": "Public / Authenticated",
+          "method": "getStockAlerts"
+        }
+      ]
+    },
+    {
+      "class": "ReturnRequestAdminController",
+      "rel_path": "controller/returns/ReturnRequestAdminController.java",
+      "base_url": "/admin/returns",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/admin/returns",
+          "preauth": "Public / Authenticated",
+          "method": "searchReturnRequests"
+        },
+        {
+          "http": "GET",
+          "url": "/admin/returns/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "getReturnRequestById"
+        },
+        {
+          "http": "PATCH",
+          "url": "/admin/returns/{id}/approve",
+          "preauth": "Public / Authenticated",
+          "method": "approveReturnRequest"
+        },
+        {
+          "http": "PATCH",
+          "url": "/admin/returns/{id}/reject",
+          "preauth": "Public / Authenticated",
+          "method": "rejectReturnRequest"
+        },
+        {
+          "http": "PATCH",
+          "url": "/admin/returns/{id}/handover",
+          "preauth": "Public / Authenticated",
+          "method": "markHandedOver"
+        },
+        {
+          "http": "PATCH",
+          "url": "/admin/returns/{id}/extend-handover",
+          "preauth": "Public / Authenticated",
+          "method": "extendHandoverDeadline"
+        },
+        {
+          "http": "PATCH",
+          "url": "/admin/returns/{id}/receive",
+          "preauth": "Public / Authenticated",
+          "method": "receiveAtWarehouse"
+        },
+        {
+          "http": "PATCH",
+          "url": "/admin/returns/{id}/inspect",
+          "preauth": "Public / Authenticated",
+          "method": "inspectReturnRequest"
+        },
+        {
+          "http": "POST",
+          "url": "/admin/returns/{id}/refund",
+          "preauth": "Public / Authenticated",
+          "method": "executeRefund"
+        },
+        {
+          "http": "POST",
+          "url": "/admin/returns/{id}/refund",
+          "preauth": "Public / Authenticated",
+          "method": "executeRefundJsonFallback"
+        },
+        {
+          "http": "POST",
+          "url": "/admin/returns/{id}/restock",
+          "preauth": "Public / Authenticated",
+          "method": "restockReturnItems"
+        },
+        {
+          "http": "PATCH",
+          "url": "/admin/returns/{id}/overdue-note",
+          "preauth": "Public / Authenticated",
+          "method": "recordOverdueNote"
+        },
+        {
+          "http": "PATCH",
+          "url": "/admin/returns/{id}/complete",
+          "preauth": "Public / Authenticated",
+          "method": "completeReturnRequest"
+        },
+        {
+          "http": "GET",
+          "url": "/admin/returns/holidays",
+          "preauth": "Public / Authenticated",
+          "method": "getHolidaysByYear"
+        },
+        {
+          "http": "POST",
+          "url": "/admin/returns/holidays",
+          "preauth": "Public / Authenticated",
+          "method": "createHoliday"
+        },
+        {
+          "http": "PUT",
+          "url": "/admin/returns/holidays/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "updateHoliday"
+        },
+        {
+          "http": "DELETE",
+          "url": "/admin/returns/holidays/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "deleteHoliday"
+        },
+        {
+          "http": "PATCH",
+          "url": "/admin/returns/{id}/contact-log",
+          "preauth": "Public / Authenticated",
+          "method": "recordCustomerContactLog"
+        },
+        {
+          "http": "GET",
+          "url": "/admin/returns/dormant-reviews",
+          "preauth": "Public / Authenticated",
+          "method": "getDormantReviewRequests"
+        }
+      ]
+    },
+    {
+      "class": "ReturnRequestController",
+      "rel_path": "controller/returns/ReturnRequestController.java",
+      "base_url": "/returns",
+      "endpoints": [
+        {
+          "http": "POST",
+          "url": "/returns",
+          "preauth": "Public / Authenticated",
+          "method": "createReturnRequest"
+        },
+        {
+          "http": "POST",
+          "url": "/returns",
+          "preauth": "Public / Authenticated",
+          "method": "createWithImages"
+        },
+        {
+          "http": "GET",
+          "url": "/returns/my-requests",
+          "preauth": "Public / Authenticated",
+          "method": "getMyReturnRequests"
+        },
+        {
+          "http": "GET",
+          "url": "/returns/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "getMyReturnRequestById"
+        },
+        {
+          "http": "PUT",
+          "url": "/returns/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "updateReturnRequest"
+        },
+        {
+          "http": "PUT",
+          "url": "/returns/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "updateReturnRequestWithImages"
+        },
+        {
+          "http": "PATCH",
+          "url": "/returns/{id}/cancel",
+          "preauth": "Public / Authenticated",
+          "method": "cancelReturnRequest"
+        },
+        {
+          "http": "PATCH",
+          "url": "/returns/{id}/confirm-plan",
+          "preauth": "Public / Authenticated",
+          "method": "confirmResolutionPlan"
+        },
+        {
+          "http": "POST",
+          "url": "/returns/{id}/confirm-resolution",
+          "preauth": "Public / Authenticated",
+          "method": "confirmResolution"
+        }
+      ]
+    },
+    {
+      "class": "ReturnRequestGhnWebhookController",
+      "rel_path": "controller/returns/ReturnRequestGhnWebhookController.java",
+      "base_url": "/returns/webhooks",
+      "endpoints": [
+        {
+          "http": "POST",
+          "url": "/returns/webhooks/ghn",
+          "preauth": "Public / Authenticated",
+          "method": "handleGhnWebhook"
+        }
+      ]
+    },
+    {
+      "class": "ReturnRequestStatisticsController",
+      "rel_path": "controller/returns/ReturnRequestStatisticsController.java",
+      "base_url": "/admin/returns/statistics",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/admin/returns/statistics/overview",
+          "preauth": "Public / Authenticated",
+          "method": "getOverviewStatistics"
+        },
+        {
+          "http": "GET",
+          "url": "/admin/returns/statistics/financial",
+          "preauth": "Public / Authenticated",
+          "method": "getFinancialStatistics"
+        },
+        {
+          "http": "GET",
+          "url": "/admin/returns/statistics/reasons",
+          "preauth": "Public / Authenticated",
+          "method": "getReasonStatistics"
+        },
+        {
+          "http": "GET",
+          "url": "/admin/returns/statistics/products",
+          "preauth": "Public / Authenticated",
+          "method": "getProductStatistics"
+        },
+        {
+          "http": "GET",
+          "url": "/admin/returns/statistics/sla-performance",
+          "preauth": "Public / Authenticated",
+          "method": "getSlaPerformanceStatistics"
+        },
+        {
+          "http": "GET",
+          "url": "/admin/returns/statistics/customer-risks",
+          "preauth": "Public / Authenticated",
+          "method": "getCustomerRiskStatistics"
+        }
+      ]
+    },
+    {
+      "class": "ProductReviewByProductController",
+      "rel_path": "controller/review/ProductReviewByProductController.java",
+      "base_url": "/products/{productId}/reviews",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/products/{productId}/reviews",
+          "preauth": "Public / Authenticated",
+          "method": "getReviews"
+        },
+        {
+          "http": "GET",
+          "url": "/products/{productId}/reviews/summary",
+          "preauth": "Public / Authenticated",
+          "method": "getSummary"
+        }
+      ]
+    },
+    {
+      "class": "ProductReviewController",
+      "rel_path": "controller/review/ProductReviewController.java",
+      "base_url": "/product-reviews",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/product-reviews",
+          "preauth": "Public / Authenticated",
+          "method": "getAll"
+        },
+        {
+          "http": "GET",
+          "url": "/product-reviews/admin/statistics",
+          "preauth": "Public / Authenticated",
+          "method": "getAdminStatistics"
+        },
+        {
+          "http": "POST",
+          "url": "/product-reviews/admin/ai-summary",
+          "preauth": "Public / Authenticated",
+          "method": "generateAiSummary"
+        },
+        {
+          "http": "GET",
+          "url": "/product-reviews/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "getById"
+        },
+        {
+          "http": "POST",
+          "url": "/product-reviews",
+          "preauth": "Public / Authenticated",
+          "method": "create"
+        },
+        {
+          "http": "PUT",
+          "url": "/product-reviews/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "update"
+        },
+        {
+          "http": "DELETE",
+          "url": "/product-reviews/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "delete"
+        },
+        {
+          "http": "GET",
+          "url": "/product-reviews/product/{productId}",
+          "preauth": "Public / Authenticated",
+          "method": "getByProduct"
+        },
+        {
+          "http": "GET",
+          "url": "/product-reviews/product/{productId}/summary",
+          "preauth": "Public / Authenticated",
+          "method": "getSummary"
+        },
+        {
+          "http": "GET",
+          "url": "/product-reviews/me",
+          "preauth": "Public / Authenticated",
+          "method": "getMyReviews"
+        },
+        {
+          "http": "GET",
+          "url": "/product-reviews/my-order-items",
+          "preauth": "Public / Authenticated",
+          "method": "getMyReviewableOrderItems"
+        }
+      ]
+    },
+    {
+      "class": "ProductReviewImageController",
+      "rel_path": "controller/review/ProductReviewImageController.java",
+      "base_url": "/product-review-images",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/product-review-images",
+          "preauth": "Public / Authenticated",
+          "method": "getAll"
+        },
+        {
+          "http": "GET",
+          "url": "/product-review-images/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "getById"
+        },
+        {
+          "http": "POST",
+          "url": "/product-review-images",
+          "preauth": "Public / Authenticated",
+          "method": "create"
+        },
+        {
+          "http": "POST",
+          "url": "/product-review-images/upload",
+          "preauth": "Public / Authenticated",
+          "method": "upload"
+        },
+        {
+          "http": "PUT",
+          "url": "/product-review-images/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "update"
+        },
+        {
+          "http": "DELETE",
+          "url": "/product-review-images/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "delete"
+        },
+        {
+          "http": "GET",
+          "url": "/product-review-images/review/{reviewId}",
+          "preauth": "Public / Authenticated",
+          "method": "getByReview"
+        }
+      ]
+    },
+    {
+      "class": "GhnController",
+      "rel_path": "controller/shipping/GhnController.java",
+      "base_url": "/shipping",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/shipping/provinces",
+          "preauth": "Public / Authenticated",
+          "method": "getProvinces"
+        },
+        {
+          "http": "GET",
+          "url": "/shipping/wards",
+          "preauth": "Public / Authenticated",
+          "method": "getWards"
+        },
+        {
+          "http": "POST",
+          "url": "/shipping/order-preview",
+          "preauth": "Public / Authenticated",
+          "method": "getGhnOrderPreview"
+        }
+      ]
+    },
+    {
+      "class": "SpecialOfferController",
+      "rel_path": "controller/specialoffer/SpecialOfferController.java",
+      "base_url": "/special-offers",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/special-offers",
+          "preauth": "Public / Authenticated",
+          "method": "getAll"
+        },
+        {
+          "http": "GET",
+          "url": "/special-offers/page",
+          "preauth": "Public / Authenticated",
+          "method": "getPage"
+        },
+        {
+          "http": "GET",
+          "url": "/special-offers/active",
+          "preauth": "Public / Authenticated",
+          "method": "getActive"
+        },
+        {
+          "http": "GET",
+          "url": "/special-offers/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "getById"
+        },
+        {
+          "http": "POST",
+          "url": "/special-offers",
+          "preauth": "Public / Authenticated",
+          "method": "create"
+        },
+        {
+          "http": "PUT",
+          "url": "/special-offers/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "update"
+        },
+        {
+          "http": "PATCH",
+          "url": "/special-offers/{id}/active",
+          "preauth": "Public / Authenticated",
+          "method": "updateActive"
+        },
+        {
+          "http": "DELETE",
+          "url": "/special-offers/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "delete"
+        }
+      ]
+    },
+    {
+      "class": "SpecialOfferProductController",
+      "rel_path": "controller/specialoffer/SpecialOfferProductController.java",
+      "base_url": "/special-offer-products",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/special-offer-products",
+          "preauth": "Public / Authenticated",
+          "method": "getAll"
+        },
+        {
+          "http": "GET",
+          "url": "/special-offer-products/offer/{offerId}",
+          "preauth": "Public / Authenticated",
+          "method": "getByOffer"
+        },
+        {
+          "http": "GET",
+          "url": "/special-offer-products/offer/{offerId}/page",
+          "preauth": "Public / Authenticated",
+          "method": "getByOfferPaginated"
+        },
+        {
+          "http": "GET",
+          "url": "/special-offer-products/product/{productId}/active",
+          "preauth": "Public / Authenticated",
+          "method": "getActiveByProduct"
+        },
+        {
+          "http": "GET",
+          "url": "/special-offer-products/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "getById"
+        },
+        {
+          "http": "POST",
+          "url": "/special-offer-products",
+          "preauth": "Public / Authenticated",
+          "method": "create"
+        },
+        {
+          "http": "POST",
+          "url": "/special-offer-products/batch",
+          "preauth": "Public / Authenticated",
+          "method": "createBatch"
+        },
+        {
+          "http": "PUT",
+          "url": "/special-offer-products/offer/{offerId}/sync",
+          "preauth": "Public / Authenticated",
+          "method": "syncByOffer"
+        },
+        {
+          "http": "PUT",
+          "url": "/special-offer-products/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "update"
+        },
+        {
+          "http": "DELETE",
+          "url": "/special-offer-products/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "delete"
+        },
+        {
+          "http": "DELETE",
+          "url": "/special-offer-products/offer/{offerId}/product/{productId}",
+          "preauth": "Public / Authenticated",
+          "method": "deleteByOfferAndProduct"
+        }
+      ]
+    },
+    {
+      "class": "UserAddressController",
+      "rel_path": "controller/user/UserAddressController.java",
+      "base_url": "/users",
+      "endpoints": [
+        {
+          "http": "POST",
+          "url": "/users/me/addresses",
+          "preauth": "Public / Authenticated",
+          "method": "createAddress"
+        },
+        {
+          "http": "GET",
+          "url": "/users/me/addresses",
+          "preauth": "Public / Authenticated",
+          "method": "getMyAddresses"
+        },
+        {
+          "http": "GET",
+          "url": "/users/me/addresses/default",
+          "preauth": "Public / Authenticated",
+          "method": "getDefaultAddress"
+        },
+        {
+          "http": "GET",
+          "url": "/users/me/addresses/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "getMyAddressById"
+        },
+        {
+          "http": "PUT",
+          "url": "/users/me/addresses/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "updateAddress"
+        },
+        {
+          "http": "DELETE",
+          "url": "/users/me/addresses/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "deleteAddress"
+        },
+        {
+          "http": "PATCH",
+          "url": "/users/me/addresses/{id}/default",
+          "preauth": "Public / Authenticated",
+          "method": "setDefaultAddress"
+        },
+        {
+          "http": "GET",
+          "url": "/users/{userId}/addresses",
+          "preauth": "Public / Authenticated",
+          "method": "getUserAddressesByAdmin"
+        },
+        {
+          "http": "POST",
+          "url": "/users/{userId}/addresses",
+          "preauth": "Public / Authenticated",
+          "method": "createAddressForUser"
+        },
+        {
+          "http": "GET",
+          "url": "/users/{userId}/addresses/{addressId}",
+          "preauth": "Public / Authenticated",
+          "method": "getUserAddressByIdByAdmin"
+        }
+      ]
+    },
+    {
+      "class": "UserBehaviorController",
+      "rel_path": "controller/user/UserBehaviorController.java",
+      "base_url": "/behaviors",
+      "endpoints": [
+        {
+          "http": "POST",
+          "url": "/behaviors",
+          "preauth": "Public / Authenticated",
+          "method": "track"
+        },
+        {
+          "http": "POST",
+          "url": "/behaviors/batch",
+          "preauth": "Public / Authenticated",
+          "method": "trackBatch"
+        },
+        {
+          "http": "GET",
+          "url": "/behaviors/me/top-products",
+          "preauth": "Public / Authenticated",
+          "method": "topProducts"
+        },
+        {
+          "http": "GET",
+          "url": "/behaviors/me/preferences",
+          "preauth": "Public / Authenticated",
+          "method": "getPreferences"
+        }
+      ]
+    },
+    {
+      "class": "UserController",
+      "rel_path": "controller/user/UserController.java",
+      "base_url": "/users",
+      "endpoints": [
+        {
+          "http": "POST",
+          "url": "/users",
+          "preauth": "Public / Authenticated",
+          "method": "createUser"
+        },
+        {
+          "http": "GET",
+          "url": "/users/info/current",
+          "preauth": "Public / Authenticated",
+          "method": "getCurrentUserInfo"
+        },
+        {
+          "http": "POST",
+          "url": "/users",
+          "preauth": "Public / Authenticated",
+          "method": "createUserMultipart"
+        },
+        {
+          "http": "GET",
+          "url": "/users",
+          "preauth": "Public / Authenticated",
+          "method": "getAllUsers"
+        },
+        {
+          "http": "GET",
+          "url": "/users/all",
+          "preauth": "Public / Authenticated",
+          "method": "getAllUsersUnpaged"
+        },
+        {
+          "http": "GET",
+          "url": "/users/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "getUserById"
+        },
+        {
+          "http": "PUT",
+          "url": "/users/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "updateUser"
+        },
+        {
+          "http": "PUT",
+          "url": "/users/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "updateUserMultipart"
+        },
+        {
+          "http": "DELETE",
+          "url": "/users/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "deleteUser"
+        },
+        {
+          "http": "DELETE",
+          "url": "/users/info",
+          "preauth": "Public / Authenticated",
+          "method": "deleteCurrentUser"
+        },
+        {
+          "http": "GET",
+          "url": "/users/info",
+          "preauth": "Public / Authenticated",
+          "method": "getCurrentUser"
+        },
+        {
+          "http": "PUT",
+          "url": "/users/info",
+          "preauth": "Public / Authenticated",
+          "method": "updateCurrentUserInfo"
+        },
+        {
+          "http": "PUT",
+          "url": "/users/info",
+          "preauth": "Public / Authenticated",
+          "method": "updateCurrentUserMultipart"
+        },
+        {
+          "http": "PUT",
+          "url": "/users/change-password",
+          "preauth": "Public / Authenticated",
+          "method": "changePassword"
+        },
+        {
+          "http": "POST",
+          "url": "/users/avatar",
+          "preauth": "Public / Authenticated",
+          "method": "uploadCurrentAvatar"
+        },
+        {
+          "http": "POST",
+          "url": "/users/{id}/avatar",
+          "preauth": "Public / Authenticated",
+          "method": "uploadAvatar"
+        },
+        {
+          "http": "DELETE",
+          "url": "/users/avatar",
+          "preauth": "Public / Authenticated",
+          "method": "deleteCurrentAvatar"
+        },
+        {
+          "http": "DELETE",
+          "url": "/users/{id}/avatar",
+          "preauth": "Public / Authenticated",
+          "method": "deleteAvatar"
+        }
+      ]
+    },
+    {
+      "class": "UserPreferenceController",
+      "rel_path": "controller/user/UserPreferenceController.java",
+      "base_url": "/user-preferences",
+      "endpoints": [
+        {
+          "http": "GET",
+          "url": "/user-preferences/me/scores",
+          "preauth": "Public / Authenticated",
+          "method": "getMyScores"
+        },
+        {
+          "http": "GET",
+          "url": "/user-preferences/{userId}/scores",
+          "preauth": "Public / Authenticated",
+          "method": "getUserScores"
+        }
+      ]
+    },
+    {
+      "class": "VoucherController",
+      "rel_path": "controller/voucher/VoucherController.java",
+      "base_url": "/vouchers",
+      "endpoints": [
+        {
+          "http": "POST",
+          "url": "/vouchers/validate",
+          "preauth": "Public / Authenticated",
+          "method": "validateVoucher"
+        },
+        {
+          "http": "GET",
+          "url": "/vouchers/available",
+          "preauth": "Public / Authenticated",
+          "method": "getAvailableVouchers"
+        },
+        {
+          "http": "GET",
+          "url": "/vouchers/my-vouchers",
+          "preauth": "Public / Authenticated",
+          "method": "getMyVouchers"
+        },
+        {
+          "http": "POST",
+          "url": "/vouchers/{id}/claim",
+          "preauth": "Public / Authenticated",
+          "method": "claimVoucher"
+        },
+        {
+          "http": "POST",
+          "url": "/vouchers/claim-code",
+          "preauth": "Public / Authenticated",
+          "method": "claimVoucherByCode"
+        },
+        {
+          "http": "POST",
+          "url": "/vouchers/admin",
+          "preauth": "Public / Authenticated",
+          "method": "createVoucher"
+        },
+        {
+          "http": "GET",
+          "url": "/vouchers/admin",
+          "preauth": "Public / Authenticated",
+          "method": "getAllVouchers"
+        },
+        {
+          "http": "PATCH",
+          "url": "/vouchers/admin/{id}/toggle",
+          "preauth": "Public / Authenticated",
+          "method": "toggleVoucherStatus"
+        },
+        {
+          "http": "PUT",
+          "url": "/vouchers/admin/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "updateVoucher"
+        },
+        {
+          "http": "DELETE",
+          "url": "/vouchers/admin/{id}",
+          "preauth": "Public / Authenticated",
+          "method": "deleteVoucher"
+        }
+      ]
+    }
+  ],
+  "entities": [
+    {
+      "class": "BaseEntity",
+      "table": "baseentity",
+      "relations_count": 0,
+      "relations_sample": []
+    },
+    {
+      "class": "Cart",
+      "table": "carts",
+      "relations_count": 2,
+      "relations_sample": [
+        "@OneToOne(fetch = FetchType.EAGER)",
+        "@OneToMany(mappedBy = \"cart\", fetch = FetchType.LAZY, cascade = CascadeType.ALL)"
+      ]
+    },
+    {
+      "class": "CartItem",
+      "table": "cart_items",
+      "relations_count": 2,
+      "relations_sample": [
+        "@ManyToOne(fetch = FetchType.EAGER)",
+        "@ManyToOne(fetch = FetchType.EAGER)"
+      ]
+    },
+    {
+      "class": "Category",
+      "table": "categories",
+      "relations_count": 3,
+      "relations_sample": [
+        "@ManyToOne(fetch = FetchType.EAGER)",
+        "@OneToMany(mappedBy = \"parentCategory\", fetch = FetchType.LAZY, cascade = CascadeType.ALL)",
+        "@OneToMany(mappedBy = \"category\", fetch = FetchType.LAZY)"
+      ]
+    },
+    {
+      "class": "ChatMessage",
+      "table": "chatmessage",
+      "relations_count": 0,
+      "relations_sample": []
+    },
+    {
+      "class": "InvalidatedToken",
+      "table": "invalidated_tokens",
+      "relations_count": 0,
+      "relations_sample": []
+    },
+    {
+      "class": "Notification",
+      "table": "notification",
+      "relations_count": 0,
+      "relations_sample": []
+    },
+    {
+      "class": "Order",
+      "table": "orders",
+      "relations_count": 3,
+      "relations_sample": [
+        "@ManyToOne(fetch = FetchType.EAGER)",
+        "@OneToMany(mappedBy = \"order\", fetch = FetchType.LAZY)",
+        "@OneToMany(mappedBy = \"order\", fetch = FetchType.LAZY)"
+      ]
+    },
+    {
+      "class": "OrderCodeSequence",
+      "table": "order_code_sequence",
+      "relations_count": 0,
+      "relations_sample": []
+    },
+    {
+      "class": "OrderItem",
+      "table": "order_items",
+      "relations_count": 2,
+      "relations_sample": [
+        "@ManyToOne(fetch = FetchType.LAZY)",
+        "@ManyToOne(fetch = FetchType.EAGER)"
+      ]
+    },
+    {
+      "class": "PasswordResetToken",
+      "table": "password_reset_tokens",
+      "relations_count": 0,
+      "relations_sample": []
+    },
+    {
+      "class": "PaymentMethod",
+      "table": "payment_methods",
+      "relations_count": 0,
+      "relations_sample": []
+    },
+    {
+      "class": "PaymentTransaction",
+      "table": "payment_transactions",
+      "relations_count": 2,
+      "relations_sample": [
+        "@ManyToOne(fetch = FetchType.LAZY)",
+        "@ManyToOne(fetch = FetchType.EAGER)"
+      ]
+    },
+    {
+      "class": "Product",
+      "table": "products",
+      "relations_count": 4,
+      "relations_sample": [
+        "@ManyToOne(fetch = FetchType.EAGER)",
+        "@OneToMany(mappedBy = \"product\", fetch = FetchType.LAZY, cascade = CascadeType.ALL)",
+        "@OneToMany(mappedBy = \"product\", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)",
+        "@OneToMany(mappedBy = \"product\", fetch = FetchType.LAZY)"
+      ]
+    },
+    {
+      "class": "ProductAiMetadata",
+      "table": "productaimetadata",
+      "relations_count": 1,
+      "relations_sample": [
+        "@OneToOne(fetch = FetchType.LAZY)"
+      ]
+    },
+    {
+      "class": "ProductImage",
+      "table": "product_images",
+      "relations_count": 2,
+      "relations_sample": [
+        "@ManyToOne(fetch = FetchType.LAZY)",
+        "@ManyToOne(fetch = FetchType.LAZY)"
+      ]
+    },
+    {
+      "class": "ProductReview",
+      "table": "product_reviews",
+      "relations_count": 4,
+      "relations_sample": [
+        "@ManyToOne(fetch = FetchType.LAZY)",
+        "@ManyToOne(fetch = FetchType.LAZY)",
+        "@ManyToOne(fetch = FetchType.LAZY)",
+        "@OneToMany(mappedBy = \"productReview\", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)"
+      ]
+    },
+    {
+      "class": "ProductReviewImage",
+      "table": "product_review_images",
+      "relations_count": 1,
+      "relations_sample": [
+        "@ManyToOne(fetch = FetchType.LAZY)"
+      ]
+    },
+    {
+      "class": "ProductVariant",
+      "table": "product_variants",
+      "relations_count": 2,
+      "relations_sample": [
+        "@ManyToOne(fetch = FetchType.EAGER)",
+        "@OneToMany(mappedBy = \"productVariant\", fetch = FetchType.LAZY, cascade = CascadeType.ALL)"
+      ]
+    },
+    {
+      "class": "ReturnRequest",
+      "table": "returnrequest",
+      "relations_count": 4,
+      "relations_sample": [
+        "@ManyToOne(fetch = FetchType.LAZY)",
+        "@ManyToOne(fetch = FetchType.LAZY)",
+        "@OneToMany(mappedBy = \"returnRequest\", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)",
+        "@OneToMany(mappedBy = \"returnRequest\", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)"
+      ]
+    },
+    {
+      "class": "ReturnRequestHoliday",
+      "table": "return_request_holidays",
+      "relations_count": 0,
+      "relations_sample": []
+    },
+    {
+      "class": "ReturnRequestImage",
+      "table": "return_request_images",
+      "relations_count": 1,
+      "relations_sample": [
+        "@ManyToOne(fetch = FetchType.LAZY)"
+      ]
+    },
+    {
+      "class": "ReturnRequestItem",
+      "table": "return_request_items",
+      "relations_count": 3,
+      "relations_sample": [
+        "@ManyToOne(fetch = FetchType.LAZY)",
+        "@ManyToOne(fetch = FetchType.LAZY)",
+        "@ManyToOne(fetch = FetchType.LAZY)"
+      ]
+    },
+    {
+      "class": "ReturnRequestStatusConverter",
+      "table": "returnrequeststatusconverter",
+      "relations_count": 0,
+      "relations_sample": []
+    },
+    {
+      "class": "SpecialOffer",
+      "table": "special_offers",
+      "relations_count": 1,
+      "relations_sample": [
+        "@OneToMany(mappedBy = \"specialOffer\", fetch = FetchType.LAZY, cascade = CascadeType.ALL)"
+      ]
+    },
+    {
+      "class": "SpecialOfferProduct",
+      "table": "special_offer_products",
+      "relations_count": 3,
+      "relations_sample": [
+        "@ManyToOne(fetch = FetchType.LAZY)",
+        "@ManyToOne(fetch = FetchType.LAZY)",
+        "@ManyToOne(fetch = FetchType.LAZY)"
+      ]
+    },
+    {
+      "class": "User",
+      "table": "users",
+      "relations_count": 5,
+      "relations_sample": [
+        "@OneToMany(mappedBy = \"user\", fetch = FetchType.LAZY)",
+        "@OneToMany(mappedBy = \"user\", fetch = FetchType.LAZY)",
+        "@OneToOne(mappedBy = \"user\", fetch = FetchType.LAZY, cascade = CascadeType.ALL)",
+        "@OneToMany(mappedBy = \"user\", fetch = FetchType.LAZY)",
+        "@OneToMany(mappedBy = \"user\", fetch = FetchType.LAZY)"
+      ]
+    },
+    {
+      "class": "UserAddress",
+      "table": "useraddress",
+      "relations_count": 1,
+      "relations_sample": [
+        "@ManyToOne(fetch = FetchType.LAZY, optional = false)"
+      ]
+    },
+    {
+      "class": "UserAiProfile",
+      "table": "useraiprofile",
+      "relations_count": 1,
+      "relations_sample": [
+        "@OneToOne(fetch = FetchType.LAZY)"
+      ]
+    },
+    {
+      "class": "UserBehavior",
+      "table": "userbehavior",
+      "relations_count": 0,
+      "relations_sample": []
+    },
+    {
+      "class": "UserVoucher",
+      "table": "uservoucher",
+      "relations_count": 2,
+      "relations_sample": [
+        "@ManyToOne(fetch = FetchType.LAZY)",
+        "@ManyToOne(fetch = FetchType.LAZY)"
+      ]
+    },
+    {
+      "class": "Voucher",
+      "table": "vouchers",
+      "relations_count": 0,
+      "relations_sample": []
+    },
+    {
+      "class": "VoucherUsage",
+      "table": "voucher_usages",
+      "relations_count": 3,
+      "relations_sample": [
+        "@ManyToOne(fetch = FetchType.LAZY)",
+        "@ManyToOne(fetch = FetchType.LAZY)",
+        "@ManyToOne(fetch = FetchType.LAZY)"
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "AddressType",
+      "values": [
+        "HOME",
+        "OFFICE",
+        "OTHER"
+      ]
+    },
+    {
+      "name": "AuthResponseCode",
+      "values": [
+        "REGISTER_SUCCESS",
+        "LOGIN_SUCCESS",
+        "LOGOUT_SUCCESS",
+        "TOKEN_REFRESH_SUCCESS",
+        "PASSWORD_CHANGE_SUCCESS",
+        "INTROSPECT_SUCCESS",
+        "FORGOT_PASSWORD_SUCCESS",
+        "RESET_PASSWORD_SUCCESS",
+        "INTROSPECT_FAILED",
+        "INVALID_CREDENTIALS",
+        "TOKEN_EXPIRED",
+        "TOKEN_INVALID",
+        "USER_NOT_FOUND",
+        "USER_ALREADY_EXISTS",
+        "PASSWORD_RESET_FAILED",
+        "PASSWORD_CHANGE_FAILED"
+      ]
+    },
+    {
+      "name": "BehaviorType",
+      "values": [
+        "VIEW",
+        "DWELL_15S",
+        "SELECT_VARIANT",
+        "ADD_TO_CART",
+        "PURCHASE",
+        "REMOVE_FROM_CART"
+      ]
+    },
+    {
+      "name": "ChatRole",
+      "values": [
+        "CUSTOMER",
+        "ADMIN"
+      ]
+    },
+    {
+      "name": "DiscountType",
+      "values": [
+        "PERCENTAGE",
+        "FIXED_AMOUNT"
+      ]
+    },
+    {
+      "name": "Gender",
+      "values": [
+        "MALE",
+        "FEMALE",
+        "OTHER"
+      ]
+    },
+    {
+      "name": "NotificationType",
+      "values": [
+        "ORDER_STATUS",
+        "RETURN_REQUEST",
+        "PROMOTION",
+        "SYSTEM"
+      ]
+    },
+    {
+      "name": "OrderStatus",
+      "values": [
+        "PENDING_PAYMENT",
+        "PROCESSING",
+        "SHIPPING",
+        "DELIVERED",
+        "CANCELLED",
+        "RETURNED"
+      ]
+    },
+    {
+      "name": "PaymentStatus",
+      "values": [
+        "PENDING",
+        "PENDING_COD",
+        "PAID",
+        "FAILED",
+        "REFUNDED"
+      ]
+    },
+    {
+      "name": "ReturnRequestStatus",
+      "values": [
+        "PENDING_APPROVAL",
+        "WAITING_FOR_RETURN_DELIVERY",
+        "INSPECTING",
+        "WAITING_CUSTOMER_FEEDBACK",
+        "WAITING_REFUND",
+        "REFUNDED",
+        "REJECTED",
+        "CANCELLED"
+      ]
+    },
+    {
+      "name": "ReturnRequestType",
+      "values": [
+        "RETURN"
+      ]
+    },
+    {
+      "name": "RoleUser",
+      "values": [
+        "ADMIN",
+        "CUSTOMER",
+        "STAFF"
+      ]
+    },
+    {
+      "name": "ShippingProvider",
+      "values": [
+        "GHN"
+      ]
+    },
+    {
+      "name": "StatusUser",
+      "values": [
+        "ACTIVE",
+        "INACTIVE"
+      ]
+    },
+    {
+      "name": "TokenType",
+      "values": [
+        "ACCESS",
+        "REFRESH"
+      ]
+    },
+    {
+      "name": "TransactionStatus",
+      "values": [
+        "PENDING",
+        "SUCCESS",
+        "FAILED",
+        "REFUNDED"
+      ]
+    },
+    {
+      "name": "Type",
+      "values": []
+    },
+    {
+      "name": "VoucherStatus",
+      "values": [
+        "ACTIVE",
+        "INACTIVE",
+        "EXPIRED"
+      ]
+    },
+    {
+      "name": "VoucherUsageStatus",
+      "values": [
+        "PENDING_PAYMENT",
+        "USED",
+        "ROLLED_BACK"
+      ]
+    }
+  ],
+  "exceptions": {
+    "classes": [
+      "AppException",
+      "BaseErrorCode",
+      "ErrorCode",
+      "GlobalExceptionHandler",
+      "OfferProductNotFoundException",
+      "ProductRevImageNotFound",
+      "ProductRevNotFoundException",
+      "OrderItemNotFoundException",
+      "OrderNotFoundException",
+      "PaymentDuplicateCodeException",
+      "PaymentMethodNotFoundException",
+      "PaymentTransactionNotFoundException",
+      "PortalApiException",
+      "ReturnRequestErrorCode",
+      "ReturnRequestExceptionHandler",
+      "SpecialOfferNotFoundException",
+      "SpecialOfferProductNotFound",
+      "AddressNotFoundException",
+      "DuplicateEmailException",
+      "UnauthenticatedException",
+      "UserAddressNotFoundException",
+      "UserNotFoundException",
+      "USER_EXISTED"
+    ],
+    "error_codes": [
+      {
+        "name": "INVALID_PRODUCT_FILTER",
+        "code": 400,
+        "message": "Bộ lọc không hợp lệ: kiểm tra danh mục, khoảng giá, cách sắp xếp và số ngày hàng mới (1–365)",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "INVALID_REVIEW_FILTER",
+        "code": 400,
+        "message": "Bộ lọc đánh giá không hợp lệ: số sao phải nằm trong khoảng từ 1 đến 5",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "CATEGORY_NOT_FOUND",
+        "code": 404,
+        "message": "error.category_not_found",
+        "status": "NOT_FOUND"
+      },
+      {
+        "name": "PRODUCT_NOT_FOUND",
+        "code": 404,
+        "message": "error.product_not_found",
+        "status": "NOT_FOUND"
+      },
+      {
+        "name": "CATEGORY_SLUG_DUPLICATE",
+        "code": 409,
+        "message": "error.category_slug_duplicate",
+        "status": "CONFLICT"
+      },
+      {
+        "name": "PRODUCT_SLUG_DUPLICATE",
+        "code": 409,
+        "message": "error.product_slug_duplicate",
+        "status": "CONFLICT"
+      },
+      {
+        "name": "CATEGORY_HAS_CHILDREN_OR_PRODUCTS",
+        "code": 409,
+        "message": "error.category_has_children_or_products",
+        "status": "CONFLICT"
+      },
+      {
+        "name": "CATEGORY_PARENT_INVALID",
+        "code": 400,
+        "message": "error.category_parent_invalid",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "CATEGORY_INACTIVE",
+        "code": 400,
+        "message": "error.category_inactive",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "CART_ITEM_NOT_FOUND",
+        "code": 404,
+        "message": "error.cart_item_not_found",
+        "status": "NOT_FOUND"
+      },
+      {
+        "name": "PRODUCT_VARIANT_NOT_FOUND",
+        "code": 404,
+        "message": "error.product_variant_not_found",
+        "status": "NOT_FOUND"
+      },
+      {
+        "name": "PRODUCT_VARIANT_UNAVAILABLE",
+        "code": 400,
+        "message": "error.product_variant_unavailable",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "INSUFFICIENT_STOCK",
+        "code": 400,
+        "message": "error.insufficient_stock",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "Product_Review_NOT_FOUND",
+        "code": 404,
+        "message": "Không tìm thấy đánh giá sản phẩm",
+        "status": "NOT_FOUND"
+      },
+      {
+        "name": "Product_Review_Image_NOT_FOUND",
+        "code": 404,
+        "message": "Không tìm thấy hình ảnh đánh giá",
+        "status": "NOT_FOUND"
+      },
+      {
+        "name": "REVIEW_ALREADY_EXISTS",
+        "code": 409,
+        "message": "Bạn đã đánh giá sản phẩm này trong đơn hàng rồi",
+        "status": "CONFLICT"
+      },
+      {
+        "name": "REVIEW_ORDER_ITEM_NOT_ELIGIBLE",
+        "code": 400,
+        "message": "Chỉ được đánh giá sản phẩm thuộc đơn hàng đã giao thành công của bạn",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "REVIEW_ORDER_NOT_PAID",
+        "code": 400,
+        "message": "Chỉ được đánh giá sản phẩm thuộc đơn hàng đã thanh toán",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "REVIEW_WINDOW_EXPIRED",
+        "code": 400,
+        "message": "Đơn hàng đã quá thời hạn 14 ngày kể từ khi nhận hàng để đánh giá",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "SpecialOffer_Product_NOT_FOUND",
+        "code": 404,
+        "message": "error.order_not_found",
+        "status": "NOT_FOUND"
+      },
+      {
+        "name": "SpecialOffer_NOT_FOUND",
+        "code": 404,
+        "message": "error.order_not_found",
+        "status": "NOT_FOUND"
+      },
+      {
+        "name": "ORDER_NOT_FOUND",
+        "code": 404,
+        "message": "error.order_not_found",
+        "status": "NOT_FOUND"
+      },
+      {
+        "name": "ORDER_ITEM_NOT_FOUND",
+        "code": 404,
+        "message": "error.order_item_not_found",
+        "status": "NOT_FOUND"
+      },
+      {
+        "name": "PAYMENT_TRANSACTION_NOT_FOUND",
+        "code": 404,
+        "message": "error.payment_transaction_not_found",
+        "status": "NOT_FOUND"
+      },
+      {
+        "name": "PAYMENT_METHOD_NOT_FOUND",
+        "code": 404,
+        "message": "error.payment_method_not_found",
+        "status": "NOT_FOUND"
+      },
+      {
+        "name": "USER_NOT_FOUND",
+        "code": 404,
+        "message": "error.user_not_found",
+        "status": "NOT_FOUND"
+      },
+      {
+        "name": "USER_ADDRESS_NOT_FOUND",
+        "code": 404,
+        "message": "error.user_address_not_found",
+        "status": "NOT_FOUND"
+      },
+      {
+        "name": "PAYMENT_METHOD_CODE_DUPLICATE",
+        "code": 400,
+        "message": "error.payment_method_code_duplicate",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "ORDER_STATUS_NOT_CHANGED",
+        "code": 409,
+        "message": "Trạng thái đơn hàng không thay đổi",
+        "status": "CONFLICT"
+      },
+      {
+        "name": "ORDER_PENDING_PAYMENT_CANNOT_BE_UPDATED",
+        "code": 409,
+        "message": "Đơn hàng đang chờ thanh toán VNPay và không thể cập nhật thủ công",
+        "status": "CONFLICT"
+      },
+      {
+        "name": "ORDER_ALREADY_FINISHED",
+        "code": 409,
+        "message": "Đơn hàng đã kết thúc và không thể thay đổi trạng thái",
+        "status": "CONFLICT"
+      },
+      {
+        "name": "ORDER_STATUS_TARGET_NOT_ALLOWED",
+        "code": 409,
+        "message": "Trạng thái đích không hợp lệ cho cập nhật thủ công",
+        "status": "CONFLICT"
+      },
+      {
+        "name": "ORDER_CANNOT_SHIPPING",
+        "code": 409,
+        "message": "Chỉ đơn hàng đang ở trạng thái PROCESSING mới có thể chuyển sang SHIPPING",
+        "status": "CONFLICT"
+      },
+      {
+        "name": "ORDER_PAYMENT_NOT_READY_FOR_SHIPPING",
+        "code": 409,
+        "message": "Đơn hàng chưa thanh toán hoặc chưa có trạng thái thanh toán hợp lệ để giao hàng",
+        "status": "CONFLICT"
+      },
+      {
+        "name": "ORDER_CANNOT_DELIVERED",
+        "code": 409,
+        "message": "Chỉ đơn hàng đang ở trạng thái SHIPPING mới có thể chuyển sang DELIVERED",
+        "status": "CONFLICT"
+      },
+      {
+        "name": "ORDER_PAYMENT_NOT_READY_FOR_DELIVERY",
+        "code": 409,
+        "message": "Đơn hàng chưa thanh toán hoặc chưa có trạng thái thanh toán hợp lệ để xác nhận đã giao",
+        "status": "CONFLICT"
+      },
+      {
+        "name": "ORDER_CANCEL_ONLY_COD",
+        "code": 409,
+        "message": "Chỉ đơn hàng thanh toán COD mới có thể được hủy",
+        "status": "CONFLICT"
+      },
+      {
+        "name": "ORDER_COD_CANCEL_ONLY_PROCESSING",
+        "code": 409,
+        "message": "Chỉ đơn COD đang ở trạng thái PROCESSING mới có thể hủy",
+        "status": "CONFLICT"
+      },
+      {
+        "name": "ADDRESS_NOT_FOUND",
+        "code": 404,
+        "message": "error.address_not_found",
+        "status": "NOT_FOUND"
+      },
+      {
+        "name": "TOKEN_EXPIRED",
+        "code": 401,
+        "message": "error.token_expired",
+        "status": "UNAUTHORIZED"
+      },
+      {
+        "name": "TOKEN_INVALID",
+        "code": 401,
+        "message": "error.token_invalid",
+        "status": "UNAUTHORIZED"
+      },
+      {
+        "name": "BAD_REQUEST",
+        "code": 400,
+        "message": "error.bad_request",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "INVALID_FILE",
+        "code": 400,
+        "message": "error.invalid_file",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "FILE_UPLOAD_FAILED",
+        "code": 500,
+        "message": "error.file_upload_failed",
+        "status": "INTERNAL_SERVER_ERROR"
+      },
+      {
+        "name": "DUPLICATE_EMAIL",
+        "code": 400,
+        "message": "error.duplicate_email",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "DUPLICATE_USERNAME",
+        "code": 400,
+        "message": "error.duplicate_username",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "INVALID_PASSWORD",
+        "code": 400,
+        "message": "Mật khẩu không hợp lệ (từ 6 đến 100 ký tự)",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "OLD_PASSWORD_INCORRECT",
+        "code": 400,
+        "message": "Mật khẩu cũ không chính xác",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "PASSWORD_CONFIRMATION_MISMATCH",
+        "code": 400,
+        "message": "Mật khẩu xác nhận không trùng khớp",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "NEW_PASSWORD_SAME_AS_OLD",
+        "code": 400,
+        "message": "Mật khẩu mới không được trùng với mật khẩu cũ",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "UNAUTHENTICATED",
+        "code": 401,
+        "message": "Tên đăng nhập hoặc mật khẩu không chính xác",
+        "status": "UNAUTHORIZED"
+      },
+      {
+        "name": "UNAUTHORIZED",
+        "code": 403,
+        "message": "Bạn không có quyền thực hiện thao tác này",
+        "status": "FORBIDDEN"
+      },
+      {
+        "name": "USER_EXISTED",
+        "code": 400,
+        "message": "Tên đăng nhập hoặc người dùng đã tồn tại",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "USER_INACTIVE",
+        "code": 403,
+        "message": "Tài khoản của bạn đã bị khóa hoặc chưa được kích hoạt",
+        "status": "FORBIDDEN"
+      },
+      {
+        "name": "RESET_TOKEN_INVALID",
+        "code": 400,
+        "message": "error.reset_token_invalid",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "RESET_TOKEN_EXPIRED",
+        "code": 400,
+        "message": "error.reset_token_expired",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "EMAIL_SEND_FAILED",
+        "code": 500,
+        "message": "error.email_send_failed",
+        "status": "INTERNAL_SERVER_ERROR"
+      },
+      {
+        "name": "CREATE_ORDER_GHN_ERROR",
+        "code": 500,
+        "message": "Không thể tạo đơn vận chuyển GHN",
+        "status": "INTERNAL_SERVER_ERROR"
+      },
+      {
+        "name": "AI_QUOTA_EXCEEDED",
+        "code": 429,
+        "message": "Trợ lý AI đang quá tải hoặc đã hết lượt sử dụng. Vui lòng thử lại sau ít phút.",
+        "status": "TOO_MANY_REQUESTS"
+      },
+      {
+        "name": "AI_UNAVAILABLE",
+        "code": 503,
+        "message": "Trợ lý AI tạm thời không phản hồi được. Vui lòng thử lại sau.",
+        "status": "SERVICE_UNAVAILABLE"
+      },
+      {
+        "name": "RESET_PASSWORD_COOLDOWN",
+        "code": 429,
+        "message": "error.reset_password_cooldown",
+        "status": "TOO_MANY_REQUESTS"
+      },
+      {
+        "name": "VOUCHER_NOT_FOUND",
+        "code": 404,
+        "message": "Mã giảm giá không tồn tại",
+        "status": "NOT_FOUND"
+      },
+      {
+        "name": "VOUCHER_INVALID_OR_EXPIRED",
+        "code": 400,
+        "message": "Mã giảm giá không hợp lệ hoặc đã hết hạn",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "VOUCHER_OUT_OF_STOCK",
+        "code": 400,
+        "message": "Mã giảm giá đã hết lượt sử dụng",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "VOUCHER_MIN_ORDER_NOT_MET",
+        "code": 400,
+        "message": "Đơn hàng chưa đạt giá trị tối thiểu để áp dụng mã giảm giá này",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "VOUCHER_USER_MAX_USES_REACHED",
+        "code": 400,
+        "message": "Bạn đã sử dụng hết số lần cho phép của mã giảm giá này",
+        "status": "BAD_REQUEST"
+      },
+      {
+        "name": "VOUCHER_CODE_DUPLICATE",
+        "code": 409,
+        "message": "Mã giảm giá đã tồn tại trong hệ thống",
+        "status": "CONFLICT"
+      },
+      {
+        "name": "VOUCHER_ALREADY_CLAIMED",
+        "code": 409,
+        "message": "Mã giảm giá này đã có trong Ví Voucher của bạn",
+        "status": "CONFLICT"
+      },
+      {
+        "name": "VOUCHER_NOT_CLAIMED",
+        "code": 400,
+        "message": "Bạn chưa lưu mã giảm giá này vào Ví Voucher. Vui lòng lưu mã vào ví trước khi sử dụng",
+        "status": "BAD_REQUEST"
+      }
+    ]
+  },
+  "validators": {
+    "annotations": [
+      "RequiredUUID",
+      "ValidDateOfBirth",
+      "ValidImageFile"
+    ],
+    "validators": [
+      "RequiredUUIDValidator",
+      "ValidDateOfBirthValidator",
+      "ValidImageFileValidator"
+    ]
+  },
+  "events_workers": {
+    "events": [
+      "OrderStatusChangedEvent",
+      "RealtimeEventListener",
+      "StockChangedEvent",
+      "Listener in ProductCatalogCache"
+    ],
+    "workers": [
+      "UserBehaviorBatchWorker"
+    ],
+    "schedulers": [
+      "ChatServiceImpl",
+      "ReturnRequestCustomerFollowUpScheduler",
+      "ReturnRequestHandoverReminderScheduler",
+      "ReturnRequestRetentionCleanupScheduler",
+      "ReturnRequestShippingSyncScheduler",
+      "ReturnRequestSlaScheduler"
+    ]
+  }
+}
