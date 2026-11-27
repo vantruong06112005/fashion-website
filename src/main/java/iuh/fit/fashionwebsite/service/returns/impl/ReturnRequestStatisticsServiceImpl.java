@@ -407,7 +407,9 @@ public class ReturnRequestStatisticsServiceImpl implements ReturnRequestStatisti
             String reasonCode = normalizeReasonCode(parent.getReason());
             stats.reasonUnits.merge(reasonCode, (long) requestedQty, Long::sum);
 
-            if (parent.getStatus() != ReturnRequestStatus.REJECTED && item.getItemRefundAmount() != null) {
+            if (parent.getInspectedAt() != null
+                    && parent.getStatus() != ReturnRequestStatus.REJECTED
+                    && item.getItemRefundAmount() != null) {
                 stats.totalItemRefundAmount = stats.totalItemRefundAmount.add(item.getItemRefundAmount());
             }
         }

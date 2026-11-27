@@ -61,6 +61,12 @@ public interface ReturnRequestItemRepository extends JpaRepository<ReturnRequest
     List<ReturnRequestItem> findForReturnValidation(@Param("orderItemId") Long orderItemId);
 
     /**
+     * Đọc toàn bộ các dòng đã xin trả của một đơn hàng (không khóa) để tính số lượng còn lại hiển thị trên chi tiết đơn.
+     */
+    @Query("select i from ReturnRequestItem i join fetch i.returnRequest where i.orderItem.order.id = :orderId")
+    List<ReturnRequestItem> findAllByOrderIdWithReturnRequest(@Param("orderId") Long orderId);
+
+    /**
      * Chức năng (Nhánh 4 - Mục 5 Phần V): Xóa vật lý toàn bộ dòng sản phẩm con thuộc một phiếu trả hàng đã đủ 5 năm
      * trước khi xóa vật lý bản ghi phiếu cha.
      *

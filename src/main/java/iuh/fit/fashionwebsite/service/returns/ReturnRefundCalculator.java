@@ -201,6 +201,54 @@ public class ReturnRefundCalculator {
     }
 
     /**
+     * Tính tổng số lượng đã sử dụng (đang chờ xử lý hoặc đã hoàn) của một dòng sản phẩm trong đơn hàng gốc.
+     *
+     * @param orderItem               Dòng sản phẩm gốc.
+     * @param history                 Danh sách các dòng đã từng xin trả của dòng sản phẩm đó.
+     * @param excludedReturnRequestId Mã phiếu đang sửa cần loại trừ (null nếu không loại trừ).
+     * @return Số lượng đã dùng để trừ khỏi {@code orderItem.getQuantity()}.
+     */
+    public long calculateUsedQuantity(
+            OrderItem orderItem,
+            List<ReturnRequestItem> history,
+            Long excludedReturnRequestId) {
+        if (orderItem == null || orderItem.getQuantity() == null || orderItem.getQuantity() < 1) {
+            throw new AppException(ReturnRequestErrorCode.RETURN_DATA_INVALID);
+        }
+        long usedQuantity = 0;
+        if (history == null) {
+            return 0;
+        }
+        for (ReturnRequestItem previousItem : history) {
+            if (excludedReturnRequestId != null
+                    && previousItem.getReturnRequest() != null
+                    && Objects.equals(previousItem.getReturnRequest().getId(), excludedReturnRequestId)) {
+                continue;
+            }
+            Integer quantity = previousItem.getQuantity();
+            Integer acceptedQuantity = previousItem.getAcceptedQuantity();
+            if (quantity == null || quantity < 1 || previousItem.getReturnRequest() == null
+                    || previousItem.getReturnRequest().getStatus() == null
+                    || (acceptedQuantity != null && (acceptedQuantity < 0 || acceptedQuantity > quantity))) {
+                throw new AppException(ReturnRequestErrorCode.RETURN_DATA_INVALID);
+            }
+            ReturnRequestStatus status = previousItem.getReturnRequest().getStatus();
+            usedQuantity += switch (status) {
+                case REJECTED, CANCELLED -> acceptedQuantity == null ? 0 : acceptedQuantity;
+                case REFUNDED -> {
+                    if (acceptedQuantity == null) {
+                        throw new AppException(ReturnRequestErrorCode.RETURN_DATA_INVALID);
+                    }
+                    yield acceptedQuantity;
+                }
+                case PENDING_APPROVAL, WAITING_FOR_RETURN_DELIVERY, INSPECTING,
+                     WAITING_CUSTOMER_FEEDBACK, WAITING_REFUND -> quantity;
+            };
+        }
+        return usedQuantity;
+    }
+
+    /**
      * Chức năng: Chia tổng tiền thực trả của một dòng hàng thành mảng tiền từng chiếc (VND nguyên đồng):
      * lấy phần nguyên đồng cho các chiếc đầu, dồn toàn bộ phần dư vào chiếc cuối cùng (Tình huống 14).
      * Ví dụ: 100.000đ cho 3 chiếc => [33333, 33333, 33334].

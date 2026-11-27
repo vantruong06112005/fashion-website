@@ -23,4 +23,6 @@ public class OrderItemResponse {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private String imageUrl;
+    private Integer returnedQuantity;
+    private Integer remainingReturnableQuantity;
 }

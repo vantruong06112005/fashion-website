@@ -61,6 +61,7 @@ public class ReturnRequestResponse {
     private LocalDateTime estimatedCompletionAt;
 
     // --- Nhóm thông tin vận chuyển chiều hoàn & địa chỉ lấy hàng trả ---
+    private Boolean selfDropOff;
     private ShippingProvider returnShippingProvider;
     private String returnTrackingCode;
     private String pickupContactName;
@@ -88,6 +89,7 @@ public class ReturnRequestResponse {
 
     // --- Nhóm thông tin kết quả xét duyệt, phản hồi phương án của khách & dấu vết nhân sự xử lý ---
     private String rejectionReason;
+    private String generalInspectionNote;
     private Boolean customerConfirmedPlan;
     private Boolean proposedChangeOfMind;
     private String customerNote;

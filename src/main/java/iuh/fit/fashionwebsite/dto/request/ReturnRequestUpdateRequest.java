@@ -46,20 +46,26 @@ public class ReturnRequestUpdateRequest {
     @Valid
     private List<@NotNull(message = "Sản phẩm cần trả không được để trống.") @Valid ReturnRequestItemRequest> items;
 
-    // Nhóm thông tin ngân hàng nhận hoàn tiền (có thể cập nhật lại trước khi xử lý hoàn tiền).
+    // Nhóm thông tin ngân hàng nhận hoàn tiền bắt buộc đủ 3 trường khi cập nhật phiếu, không cho xóa trắng.
+    @NotBlank(message = "Vui lòng nhập tên ngân hàng nhận hoàn tiền.")
     @Size(max = 100, message = "Tên ngân hàng không được quá 100 ký tự.")
     private String bankName;
 
     // @JsonAlias hỗ trợ tên field cũ "bankAccountNumber" khi client gửi request.
     @JsonAlias("bankAccountNumber")
+    @NotBlank(message = "Vui lòng nhập số tài khoản ngân hàng nhận hoàn tiền.")
     @Pattern(regexp = "^[0-9]{6,30}$", message = "Số tài khoản ngân hàng chỉ gồm 6 đến 30 chữ số.")
     @Size(max = 50, message = "Số tài khoản ngân hàng không được quá 50 ký tự.")
     private String accountNumber;
 
     // @JsonAlias hỗ trợ tên field cũ "bankAccountHolder" khi client gửi request.
     @JsonAlias("bankAccountHolder")
+    @NotBlank(message = "Vui lòng nhập tên chủ tài khoản ngân hàng.")
     @Size(max = 100, message = "Tên chủ tài khoản không được quá 100 ký tự.")
     private String accountHolderName;
+
+    // Cờ tự mang hàng đến cửa hàng (true = xóa trắng thông tin lấy hàng; false = khôi phục gọi shipper; null = giữ hiện trạng).
+    private Boolean selfDropOff;
 
     // Mã địa chỉ mới trong sổ địa chỉ của khách hàng (tùy chọn; bỏ trống sẽ giữ nguyên địa chỉ lấy hàng hiện tại).
     @Positive(message = "Mã địa chỉ lấy hàng phải lớn hơn 0.")
@@ -74,6 +80,12 @@ public class ReturnRequestUpdateRequest {
             message = "Số điện thoại lấy hàng phải là số điện thoại Việt Nam hợp lệ.")
     @Size(max = 20, message = "Số điện thoại lấy hàng không được quá 20 ký tự.")
     private String pickupPhone;
+
+    // Danh sách URL ảnh cũ muốn giữ lại khi sửa phiếu (null = giữ nguyên hành vi cũ; rỗng/tập con = xóa ảnh không còn trong danh sách và ghép thêm ảnh mới).
+    @JsonAlias("keepImageUrls")
+    @Size(max = 5, message = "Mỗi yêu cầu trả hàng chỉ được giữ tối đa 5 ảnh.")
+    private List<@NotBlank(message = "Đường dẫn ảnh giữ lại không được để trống.")
+            @Size(max = 255, message = "Đường dẫn ảnh giữ lại không được quá 255 ký tự.") String> retainedImageUrls;
 
     // Tệp minh chứng phải gửi qua multipart/form-data; từ chối URL do client tự khai.
     @Size(max = 5, message = "Mỗi yêu cầu trả hàng chỉ được gửi tối đa 5 ảnh.")

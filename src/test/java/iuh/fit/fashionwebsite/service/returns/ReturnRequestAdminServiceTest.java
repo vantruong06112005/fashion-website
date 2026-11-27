@@ -1364,4 +1364,72 @@ class ReturnRequestAdminServiceTest {
         assertNull(afterSecondItem.getRestockedAt()); // món 501 vẫn chưa nhập đủ accepted=1 nếu chưa đóng toàn bộ
         assertEquals(6, secondVariant.getStockQuantity());
     }
+
+    /**
+     * Kiểm thử duyệt phiếu tự mang hàng đến cửa hàng (không lưu 5 trường địa chỉ/liên hệ lấy hàng):
+     * 1) Khi Admin duyệt với {@code request == null} hoặc không truyền {@code autoCreateShippingOrder}, hệ thống tự bỏ qua gọi GHN và gán phí 0đ;
+     * 2) Khi Admin chủ động ép {@code autoCreateShippingOrder = true}, hệ thống gọi {@code buildReturnPickupOrderRequest} và ném {@code RETURN_SHIPPING_ADDRESS_MISSING}.
+     */
+    @Test
+    void approveSelfDropOffSkipsGhnWhenFlagOmittedAndRejectsForcedGhn() {
+        returnRequest.setPickupAddress(null);
+        returnRequest.setPickupProvinceName(null);
+        returnRequest.setPickupWardName(null);
+        returnRequest.setPickupContactName(null);
+        returnRequest.setPickupPhone(null);
+
+        var approved = adminService.approveReturnRequest(1L, null);
+        assertEquals(ReturnRequestStatus.WAITING_FOR_RETURN_DELIVERY, approved.getStatus());
+        assertNull(approved.getReturnShippingProvider());
+        assertNull(approved.getReturnTrackingCode());
+        assertEquals(0, BigDecimal.ZERO.compareTo(approved.getGhnShippingFee()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(approved.getReturnShippingFee()));
+        verify(returnRequestShippingService, never()).buildReturnPickupOrderRequest(any());
+        verify(returnRequestShippingService, never()).createReturnPickupOrder(any(), any());
+
+        // Đặt lại trạng thái chờ duyệt và ép autoCreateShippingOrder = true -> phải báo lỗi thiếu địa chỉ
+        returnRequest.setStatus(ReturnRequestStatus.PENDING_APPROVAL);
+        when(returnRequestShippingService.buildReturnPickupOrderRequest(returnRequest))
+                .thenThrow(new AppException(ReturnRequestErrorCode.RETURN_SHIPPING_ADDRESS_MISSING));
+
+        var forcedRequest = ReturnRequestApproveRequest.builder().autoCreateShippingOrder(true).build();
+        AppException error = assertThrows(AppException.class,
+                () -> adminService.approveReturnRequest(1L, forcedRequest));
+        assertEquals(ReturnRequestErrorCode.RETURN_SHIPPING_ADDRESS_MISSING, error.getErrorCode());
+    }
+
+    /**
+     * Kiểm thử tách biệt {@code rejectionReason} và {@code generalInspectionNote} trong DTO trả về:
+     * 1) Khi phiếu ở trạng thái {@code REJECTED} -> chỉ điền {@code rejectionReason}, {@code generalInspectionNote == null};
+     * 2) Khi phiếu ở trạng thái khác {@code REJECTED} (ví dụ {@code WAITING_CUSTOMER_FEEDBACK}) -> chỉ điền {@code generalInspectionNote}, {@code rejectionReason == null}.
+     */
+    @Test
+    void separatesRejectionReasonAndGeneralInspectionNoteByStatus() {
+        returnRequest.setStatus(ReturnRequestStatus.INSPECTING);
+        returnRequest.setReceivedAt(NOW.minusHours(1));
+
+        var partialWithNote = ReturnRequestInspectRequest.builder()
+                .items(List.of(ReturnRequestInspectItemRequest.builder()
+                        .returnRequestItemId(501L)
+                        .acceptedQuantity(1)
+                        .inspectionNote("Áo còn tem nhưng thiếu túi zip")
+                        .build()))
+                .reclassifyToChangeOfMind(true)
+                .rejectionReason("Khách vui lòng xác nhận đổi ý để hoàn tiền")
+                .build();
+
+        var inspected = adminService.inspectReturnRequest(1L, partialWithNote);
+        assertEquals(ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK, inspected.getStatus());
+        assertNull(inspected.getRejectionReason());
+        assertEquals("Khách vui lòng xác nhận đổi ý để hoàn tiền", inspected.getGeneralInspectionNote());
+
+        // Khi từ chối ở bước duyệt -> chỉ trả rejectionReason, generalInspectionNote == null và tiền hoàn về 0
+        returnRequest.setStatus(ReturnRequestStatus.PENDING_APPROVAL);
+        var rejected = adminService.rejectReturnRequest(1L,
+                ReturnRequestRejectRequest.builder().rejectionReason("Quá hạn gửi hàng").build());
+        assertEquals(ReturnRequestStatus.REJECTED, rejected.getStatus());
+        assertEquals("Quá hạn gửi hàng", rejected.getRejectionReason());
+        assertNull(rejected.getGeneralInspectionNote());
+        assertEquals(0, BigDecimal.ZERO.compareTo(rejected.getRefundAmount()));
+    }
 }

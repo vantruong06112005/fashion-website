@@ -112,6 +112,16 @@ public class OrderController {
                 .build();
     }
 
+    @GetMapping("/my-orders/{id}")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public ApiResponse<OrderResponse> getMyOrderById(@PathVariable @NotNull Long id) {
+        return ApiResponse.<OrderResponse>builder()
+                .code(200)
+                .message("Get my order successfully")
+                .data(orderService.getMyOrderById(id))
+                .build();
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ApiResponse<OrderResponse> getOrderById(@PathVariable @NotNull Long id) {

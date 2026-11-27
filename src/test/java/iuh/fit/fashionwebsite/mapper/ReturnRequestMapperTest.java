@@ -283,8 +283,10 @@ class ReturnRequestMapperTest {
      */
     @Test
     void responseGeneratesVietQrUrlOnlyWhenWaitingRefundWithSupportedBank() {
+        var order = Order.builder().id(10L).orderCode("FND1-20261126-307").build();
         var waitingRefund = ReturnRequest.builder()
                 .id(20L)
+                .order(order)
                 .returnCode("RT-2026-0020")
                 .status(ReturnRequestStatus.WAITING_REFUND)
                 .refundAmount(new BigDecimal("175000"))
@@ -297,7 +299,20 @@ class ReturnRequestMapperTest {
         assertNotNull(res.getRefundVietQrUrl());
         assertTrue(res.getRefundVietQrUrl().startsWith("https://img.vietqr.io/image/970436-0123456789-compact2.png"));
         assertTrue(res.getRefundVietQrUrl().contains("amount=175000"));
-        assertTrue(res.getRefundVietQrUrl().contains("Hoan%20tien%20RT-2026-0020"));
+        assertTrue(res.getRefundVietQrUrl().contains(
+                "addInfo=shop%20FashionWeb%20gui%20tien%20hoan%20cho%20don%20hang%20FND1-20261126-307"));
+
+        // Chưa có orderCode -> fallback sang returnCode
+        waitingRefund.setOrder(null);
+        var resFallbackReturnCode = mapper.toReturnRequestResponse(waitingRefund);
+        assertTrue(resFallbackReturnCode.getRefundVietQrUrl().contains(
+                "addInfo=shop%20FashionWeb%20gui%20tien%20hoan%20cho%20don%20hang%20RT-2026-0020"));
+
+        // Không có cả orderCode lẫn returnCode -> dùng câu mặc định không có khoảng trắng thừa
+        waitingRefund.setReturnCode("   ");
+        var resFallbackDefault = mapper.toReturnRequestResponse(waitingRefund);
+        assertTrue(resFallbackDefault.getRefundVietQrUrl().contains(
+                "addInfo=shop%20FashionWeb%20gui%20tien%20hoan%20cho%20don%20hang&"));
 
         // Ngân hàng không nằm trong bảng mã BIN -> null, không ném ngoại lệ
         waitingRefund.setBankName("Unknown Bank");
@@ -312,6 +327,9 @@ class ReturnRequestMapperTest {
     private ReturnRequestCreationRequest validRequest() {
         return ReturnRequestCreationRequest.builder().orderId(10L).reason("CHANGE_OF_MIND")
                 .reasonDetail("Tôi không còn nhu cầu sử dụng áo.")
+                .bankName("Vietcombank")
+                .accountNumber("0123456789")
+                .accountHolderName("NGUYEN VAN A")
                 .items(List.of(ReturnRequestItemRequest.builder().orderItemId(101L).quantity(1).build()))
                 .build();
     }
