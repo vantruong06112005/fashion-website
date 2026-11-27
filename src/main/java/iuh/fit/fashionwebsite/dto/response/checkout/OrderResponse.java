@@ -35,4 +35,6 @@ public class OrderResponse {
     private List<OrderItemResponse> orderItems;
     private String paymentUrl;
     private String trackingCode;
+    private Boolean returnEligible;
+    private LocalDateTime returnDeadlineAt;
 }

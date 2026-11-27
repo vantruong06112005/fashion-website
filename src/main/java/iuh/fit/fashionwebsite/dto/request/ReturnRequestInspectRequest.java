@@ -1,5 +1,6 @@
 package iuh.fit.fashionwebsite.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import iuh.fit.fashionwebsite.exception.AppException;
 import iuh.fit.fashionwebsite.exception.returns.ReturnRequestErrorCode;
@@ -39,6 +40,7 @@ public class ReturnRequestInspectRequest {
     private BigDecimal returnShippingFee;
 
     // Lý do từ chối hoàn trả (khi toàn bộ sản phẩm bị từ chối) hoặc ghi chú tổng quát sau kiểm định.
+    @JsonAlias("generalInspectionNote")
     @Size(max = 1000, message = "Lý do từ chối hoặc ghi chú kiểm định không được quá 1000 ký tự.")
     private String rejectionReason;
 

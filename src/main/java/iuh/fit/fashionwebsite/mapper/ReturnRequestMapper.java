@@ -20,8 +20,6 @@ import java.math.RoundingMode;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 
 /**
  * Mapper chuyển đổi dữ liệu qua lại giữa Entity và DTO của module Trả hàng & Hoàn tiền (MapStruct).
@@ -158,8 +156,49 @@ public interface ReturnRequestMapper {
     @Mapping(target = "userId", source = "user.id")
     @Mapping(target = "orderId", source = "order.id")
     @Mapping(target = "orderCode", source = "order.orderCode")
+    @Mapping(target = "selfDropOff", expression = "java(resolveSelfDropOff(returnRequest))")
+    @Mapping(target = "rejectionReason", expression = "java(resolveRejectionReason(returnRequest))")
+    @Mapping(target = "generalInspectionNote", expression = "java(resolveGeneralInspectionNote(returnRequest))")
     @Mapping(target = "refundVietQrUrl", expression = "java(buildRefundVietQrUrl(returnRequest))")
     ReturnRequestResponse toReturnRequestResponse(ReturnRequest returnRequest);
+
+    /**
+     * Xác định phiếu thuộc diện tự mang hàng đến cửa hàng ({@code true}) khi cả 5 trường địa chỉ/liên hệ lấy hàng đều trống.
+     */
+    default Boolean resolveSelfDropOff(ReturnRequest returnRequest) {
+        if (returnRequest == null) {
+            return false;
+        }
+        return isBlank(returnRequest.getPickupAddress())
+                && isBlank(returnRequest.getPickupProvinceName())
+                && isBlank(returnRequest.getPickupWardName())
+                && isBlank(returnRequest.getPickupContactName())
+                && isBlank(returnRequest.getPickupPhone());
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    /**
+     * Chỉ trả {@code rejectionReason} khi phiếu thực sự ở trạng thái {@code REJECTED}.
+     */
+    default String resolveRejectionReason(ReturnRequest returnRequest) {
+        if (returnRequest == null || returnRequest.getStatus() != ReturnRequestStatus.REJECTED) {
+            return null;
+        }
+        return returnRequest.getRejectionReason();
+    }
+
+    /**
+     * Tách riêng ghi chú kiểm tra / phản hồi từ shop cho các trạng thái không bị từ chối.
+     */
+    default String resolveGeneralInspectionNote(ReturnRequest returnRequest) {
+        if (returnRequest == null || returnRequest.getStatus() == ReturnRequestStatus.REJECTED) {
+            return null;
+        }
+        return returnRequest.getRejectionReason();
+    }
 
     /**
      * Chức năng: Tự động sinh đường dẫn ảnh VietQR khi phiếu đang ở trạng thái chờ hoàn tiền ({@code WAITING_REFUND}),
@@ -187,7 +226,13 @@ public interface ReturnRequestMapper {
             return null;
         }
         String accountNo = returnRequest.getAccountNumber().trim();
-        String addInfo = "Hoan tien " + (returnRequest.getReturnCode() == null ? "" : returnRequest.getReturnCode().trim());
+        String orderCode = returnRequest.getOrder() == null ? null : returnRequest.getOrder().getOrderCode();
+        String referenceCode = !isBlank(orderCode)
+                ? orderCode.trim()
+                : (!isBlank(returnRequest.getReturnCode()) ? returnRequest.getReturnCode().trim() : null);
+        String addInfo = referenceCode != null
+                ? "shop FashionWeb gui tien hoan cho don hang " + referenceCode
+                : "shop FashionWeb gui tien hoan cho don hang";
         String accountName = returnRequest.getAccountHolderName().trim();
         return "https://img.vietqr.io/image/" + bankBin + "-" + accountNo + "-compact2.png"
                 + "?amount=" + amountVnd
@@ -202,44 +247,7 @@ public interface ReturnRequestMapper {
      * @return Mã BIN 6 chữ số, hoặc {@code null} nếu không nhận diện được.
      */
     private static String resolveVietQrBankBin(String bankName) {
-        if (bankName == null || bankName.isBlank()) {
-            return null;
-        }
-        String normalized = bankName.trim().toLowerCase(Locale.ROOT)
-                .replaceAll("[\\s._-]+", "");
-        Map<String, String> bins = Map.ofEntries(
-                Map.entry("vietcombank", "970436"),
-                Map.entry("vcb", "970436"),
-                Map.entry("mbbank", "970422"),
-                Map.entry("mb", "970422"),
-                Map.entry("techcombank", "970407"),
-                Map.entry("tcb", "970407"),
-                Map.entry("vietinbank", "970415"),
-                Map.entry("ctg", "970415"),
-                Map.entry("icb", "970415"),
-                Map.entry("bidv", "970418"),
-                Map.entry("acb", "970416"),
-                Map.entry("tpbank", "970423"),
-                Map.entry("tpb", "970423"),
-                Map.entry("vpbank", "970432"),
-                Map.entry("vpb", "970432"),
-                Map.entry("sacombank", "970403"),
-                Map.entry("stb", "970403"),
-                Map.entry("agribank", "970405"),
-                Map.entry("vba", "970405"),
-                Map.entry("hdbank", "970437"),
-                Map.entry("hdb", "970437"),
-                Map.entry("vib", "970441"),
-                Map.entry("shb", "970443"),
-                Map.entry("msb", "970426"),
-                Map.entry("ocb", "970448"),
-                Map.entry("seabank", "970440"),
-                Map.entry("eximbank", "970431"),
-                Map.entry("eib", "970431"),
-                Map.entry("lpbank", "970449"),
-                Map.entry("lienvietpostbank", "970449")
-        );
-        return bins.get(normalized);
+        return iuh.fit.fashionwebsite.service.returns.ReturnBankCatalog.resolveVietQrBin(bankName);
     }
 
     /**

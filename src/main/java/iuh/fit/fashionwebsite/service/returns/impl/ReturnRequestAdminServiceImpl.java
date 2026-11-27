@@ -153,22 +153,27 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
      */
     @Override
     public ReturnRequestResponse approveReturnRequest(Long id, ReturnRequestApproveRequest request) {
-        boolean shouldCreateShippingOrder = request == null
-                || request.getAutoCreateShippingOrder() == null
-                || request.getAutoCreateShippingOrder();
+        Boolean requestedAutoCreate = (request == null) ? null : request.getAutoCreateShippingOrder();
 
-        // Pha 1 (đọc ngắn, không giữ PESSIMISTIC_WRITE): xác minh phiếu đang PENDING_APPROVAL và dựng payload GHN nếu cần.
+        // Pha 1 (đọc ngắn, không giữ PESSIMISTIC_WRITE): xác minh phiếu đang PENDING_APPROVAL, tự nhận diện phiếu tự mang ra shop nếu chưa cấu hình cờ và dựng payload GHN nếu cần.
         ApprovalShippingDraft draft = transactionTemplate.execute(status -> {
             ReturnRequest snapshot = returnRequestRepository.findByIdWithItemsForShipping(id)
                     .orElseThrow(() -> new AppException(ReturnRequestErrorCode.RETURN_REQUEST_NOT_FOUND));
             if (snapshot.getStatus() != ReturnRequestStatus.PENDING_APPROVAL) {
                 throw new AppException(ReturnRequestErrorCode.INVALID_RETURN_STATUS_TRANSITION);
             }
-            GhnOrderCreationRequest ghnPayload = shouldCreateShippingOrder
+            boolean hasNoPickupInfo = isBlank(snapshot.getPickupAddress())
+                    && isBlank(snapshot.getPickupProvinceName())
+                    && isBlank(snapshot.getPickupWardName())
+                    && isBlank(snapshot.getPickupContactName())
+                    && isBlank(snapshot.getPickupPhone());
+            boolean effectiveShouldCreate = (requestedAutoCreate != null) ? requestedAutoCreate : !hasNoPickupInfo;
+
+            GhnOrderCreationRequest ghnPayload = effectiveShouldCreate
                     ? returnRequestShippingService.buildReturnPickupOrderRequest(snapshot)
                     : null;
             BigDecimal estimatedItemsRefund = null;
-            if (shouldCreateShippingOrder && "CHANGE_OF_MIND".equals(snapshot.getReason())) {
+            if (effectiveShouldCreate && "CHANGE_OF_MIND".equals(snapshot.getReason())) {
                 BigDecimal sum = BigDecimal.ZERO;
                 if (snapshot.getItems() != null) {
                     for (ReturnRequestItem item : snapshot.getItems()) {
@@ -185,11 +190,17 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
                 }
                 estimatedItemsRefund = sum;
             }
-            return new ApprovalShippingDraft(snapshot.getReturnCode(), snapshot.getReason(), estimatedItemsRefund, ghnPayload);
+            return new ApprovalShippingDraft(
+                    snapshot.getReturnCode(),
+                    snapshot.getReason(),
+                    effectiveShouldCreate,
+                    estimatedItemsRefund,
+                    ghnPayload
+            );
         });
 
         // Pha 2 (bên ngoài @Transactional / khóa DB): với đơn Đổi ý, ước tính cước trước để chặn hoàn âm trước khi đặt đơn GHN.
-        if (shouldCreateShippingOrder
+        if (draft.shouldCreateShippingOrder()
                 && "CHANGE_OF_MIND".equals(draft.reason())
                 && draft.estimatedItemsRefund() != null
                 && draft.estimatedItemsRefund().signum() > 0) {
@@ -199,11 +210,11 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
             }
         }
 
-        GhnOrderResponse ghnResponse = shouldCreateShippingOrder
+        GhnOrderResponse ghnResponse = draft.shouldCreateShippingOrder()
                 ? returnRequestShippingService.createReturnPickupOrder(draft.ghnRequest(), draft.returnCode())
                 : null;
 
-        if (shouldCreateShippingOrder
+        if (draft.shouldCreateShippingOrder()
                 && "CHANGE_OF_MIND".equals(draft.reason())
                 && ghnResponse != null
                 && ghnResponse.totalFee() > 0
@@ -231,7 +242,7 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
             // Chuyển sang bước mới nên xóa cờ quá hạn (nếu có) của bước thẩm định trước đó.
             clearCurrentStepOverdueState(returnRequest);
 
-            if (shouldCreateShippingOrder && ghnResponse != null) {
+            if (draft.shouldCreateShippingOrder() && ghnResponse != null) {
                 BigDecimal actualGhnFee = BigDecimal.valueOf(Math.max(0L, ghnResponse.totalFee()));
                 returnRequest.setReturnShippingProvider(ShippingProvider.GHN);
                 returnRequest.setReturnTrackingCode(ghnResponse.orderCode());
@@ -269,9 +280,14 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
     private record ApprovalShippingDraft(
             String returnCode,
             String reason,
+            boolean shouldCreateShippingOrder,
             BigDecimal estimatedItemsRefund,
             GhnOrderCreationRequest ghnRequest
     ) {}
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
 
     /**
      * Chức năng (Bước 2 hoặc sau kiểm định): Từ chối phiếu trả hàng kèm lý do cụ thể, đặt lại tiền hoàn về 0đ
@@ -306,6 +322,14 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
         LocalDateTime now = LocalDateTime.now(returnRequestClock);
         returnRequest.setStatus(ReturnRequestStatus.REJECTED);
         returnRequest.setRejectionReason(request.getRejectionReason().trim());
+        returnRequest.setItemsRefundAmount(BigDecimal.ZERO);
+        returnRequest.setReturnShippingFee(BigDecimal.ZERO);
+        returnRequest.setRefundAmount(BigDecimal.ZERO);
+        if (returnRequest.getItems() != null) {
+            for (ReturnRequestItem item : returnRequest.getItems()) {
+                item.setItemRefundAmount(BigDecimal.ZERO);
+            }
+        }
         clearCurrentStepOverdueState(returnRequest);
 
         if (currentStatus == ReturnRequestStatus.PENDING_APPROVAL) {

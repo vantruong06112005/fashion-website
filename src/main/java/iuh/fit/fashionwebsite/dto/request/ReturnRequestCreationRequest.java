@@ -51,20 +51,26 @@ public class ReturnRequestCreationRequest {
     @Valid
     private List<@NotNull(message = "Sản phẩm cần trả không được để trống.") @Valid ReturnRequestItemRequest> items;
 
-    // Nhóm thông tin tài khoản ngân hàng dùng để hoàn tiền (tùy chọn lúc tạo nếu đơn chưa cần ngay, hoặc nhập sẵn).
+    // Bắt buộc cung cấp đầy đủ thông tin tài khoản ngân hàng nhận hoàn tiền ngay khi tạo phiếu.
+    @NotBlank(message = "Vui lòng nhập tên ngân hàng nhận hoàn tiền.")
     @Size(max = 100, message = "Tên ngân hàng không được quá 100 ký tự.")
     private String bankName;
 
     // @JsonAlias cho phép client gửi theo tên cũ "bankAccountNumber" bên cạnh tên chuẩn "accountNumber".
     @JsonAlias("bankAccountNumber")
+    @NotBlank(message = "Vui lòng nhập số tài khoản ngân hàng nhận hoàn tiền.")
     @Pattern(regexp = "^[0-9]{6,30}$", message = "Số tài khoản ngân hàng chỉ gồm 6 đến 30 chữ số.")
     @Size(max = 50, message = "Số tài khoản ngân hàng không được quá 50 ký tự.")
     private String accountNumber;
 
     // @JsonAlias cho phép tương thích ngược với payload dùng tên "bankAccountHolder".
     @JsonAlias("bankAccountHolder")
+    @NotBlank(message = "Vui lòng nhập tên chủ tài khoản ngân hàng.")
     @Size(max = 100, message = "Tên chủ tài khoản không được quá 100 ký tự.")
     private String accountHolderName;
+
+    // Cờ tự mang hàng đến cửa hàng (mặc định null/false = gọi shipper đến lấy; true = không lưu địa chỉ/liên hệ lấy hàng).
+    private Boolean selfDropOff;
 
     // Mã địa chỉ trong sổ địa chỉ của khách hàng (tùy chọn; bỏ trống sẽ tự lấy snapshot từ đơn hàng gốc).
     @Positive(message = "Mã địa chỉ lấy hàng phải lớn hơn 0.")

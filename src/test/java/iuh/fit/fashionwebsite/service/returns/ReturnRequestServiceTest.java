@@ -111,6 +111,8 @@ class ReturnRequestServiceTest {
         lenient().when(orderRepository.findOwnedOrderForReturn(10L, 7L)).thenReturn(Optional.of(order));
         lenient().when(orderItemRepository.findByIdAndOrderId(101L, 10L)).thenReturn(Optional.of(orderItem));
         lenient().when(returnRequestItemRepository.findForReturnValidation(101L)).thenReturn(List.of());
+        lenient().when(imageService.upload(any()))
+                .thenReturn(List.of("https://res.cloudinary.com/test/image/upload/fashion_website/returns/default.jpg"));
         lenient().when(returnRequestRepository.save(any())).thenAnswer(invocation -> {
             ReturnRequest entity = invocation.getArgument(0);
             if (entity.getId() == null) {
@@ -227,7 +229,7 @@ class ReturnRequestServiceTest {
     void exactSevenDayDeadlineIsAllowed() {
         // Kiểm tra biên bao gồm (inclusive): đúng 7 ngày kể từ lúc giao vẫn hợp lệ
         order.setDeliveredAt(NOW.minusDays(7));
-        assertNotNull(service.createReturnRequest(request(1)));
+        assertNotNull(createWithDefaultImage(request(1)));
     }
 
     /**
@@ -287,7 +289,7 @@ class ReturnRequestServiceTest {
         // Tổng đã dùng 1 (REFUNDED) + 1 (PENDING) = 2/3 -> xin thêm 2 sẽ vượt quá 3
         assertRejected(ReturnRequestErrorCode.QUANTITY_EXCEEDED, request(2));
         // Xin trả đúng 1 chiếc còn lại -> hợp lệ
-        assertNotNull(service.createReturnRequest(request(1)));
+        assertNotNull(createWithDefaultImage(request(1)));
     }
 
     /**
@@ -303,7 +305,7 @@ class ReturnRequestServiceTest {
                 previous(ReturnRequestStatus.REJECTED, 2, null),
                 previous(ReturnRequestStatus.CANCELLED, 1, null)));
         // Toàn bộ số lượng từ các phiếu REJECTED/CANCELLED được giải phóng lại cho khách tạo yêu cầu mới
-        assertNotNull(service.createReturnRequest(request(3)));
+        assertNotNull(createWithDefaultImage(request(3)));
     }
 
     /**
@@ -319,7 +321,7 @@ class ReturnRequestServiceTest {
                 previous(ReturnRequestStatus.WAITING_FOR_RETURN_DELIVERY, 2, null)));
 
         assertRejected(ReturnRequestErrorCode.QUANTITY_EXCEEDED, request(2));
-        assertNotNull(service.createReturnRequest(request(1)));
+        assertNotNull(createWithDefaultImage(request(1)));
     }
 
     /**
@@ -343,7 +345,7 @@ class ReturnRequestServiceTest {
         request.setItems(List.of(item(1), ReturnRequestItemRequest.builder()
                 .orderItemId(102L).quantity(2).build()));
 
-        var response = service.createReturnRequest(request);
+        var response = createWithDefaultImage(request);
 
         assertEquals(2, response.getItems().size());
         assertEquals(101L, response.getItems().getFirst().getOrderItemId());
@@ -366,7 +368,7 @@ class ReturnRequestServiceTest {
         when(returnRequestItemRepository.findForReturnValidation(101L)).thenReturn(List.of(
                 previous(ReturnRequestStatus.REFUNDED, 3, 1)));
         // Vì 2 chiếc bị từ chối ở lần trước vẫn thuộc về khách, khách chỉ bị trừ 1 chiếc đã hoàn tiền
-        assertNotNull(service.createReturnRequest(request(2)));
+        assertNotNull(createWithDefaultImage(request(2)));
     }
 
     /**
@@ -407,6 +409,8 @@ class ReturnRequestServiceTest {
     @Test
     void defectAndWrongItemRequireEvidence() {
         var request = request(1);
+        // Đổi ý cũng bắt buộc tối thiểu 1 ảnh tổng thể sản phẩm + tem mác
+        assertRejected(ReturnRequestErrorCode.IMAGES_REQUIRED, request);
         request.setReason("DEFECTIVE");
         assertRejected(ReturnRequestErrorCode.IMAGES_REQUIRED, request);
         request.setReason("WRONG_ITEM");
@@ -473,7 +477,7 @@ class ReturnRequestServiceTest {
      */
     @Test
     void creationPublishesNotificationReferenceAndNoEventOnFailure() {
-        var response = service.createReturnRequest(request(1));
+        var response = createWithDefaultImage(request(1));
         // Đảm bảo event thông báo chỉ mang ID/mã phiếu an toàn và được phát sau khi lưu thành công
         verify(eventPublisher).publishEvent(new ReturnRequestCreatedEvent(7L, response.getId(), response.getReturnCode()));
         clearInvocations(eventPublisher);
@@ -527,7 +531,8 @@ class ReturnRequestServiceTest {
     @Test
     void updateReturnRequestAllowsEditingQuantityReasonAndReplacingImagesWhilePending() {
         var existing = existingPendingRequest(5L);
-        existing.getImages().add(ReturnRequestImage.builder().id(11L).returnRequest(existing).imageUrl("old-url").build());
+        existing.setImages(new ArrayList<>(List.of(
+                ReturnRequestImage.builder().id(11L).returnRequest(existing).imageUrl("old-url").build())));
         when(returnRequestRepository.findOwnedReturnRequestForUpdate(5L, 7L)).thenReturn(Optional.of(existing));
         // Bản ghi hiện tại đang giữ 2 chiếc; cập nhật chính phiếu 5L lên 3 chiếc phải không tự chặn chính nó.
         when(returnRequestItemRepository.findForReturnValidation(101L)).thenReturn(List.of(
@@ -563,6 +568,7 @@ class ReturnRequestServiceTest {
     @Test
     void updateReturnRequestRejectsNonPendingOrSwitchingToDefectWithoutImages() {
         var existing = existingPendingRequest(5L);
+        existing.setImages(new ArrayList<>());
         when(returnRequestRepository.findOwnedReturnRequestForUpdate(5L, 7L)).thenReturn(Optional.of(existing));
 
         var defectWithoutImages = ReturnRequestUpdateRequest.builder()
@@ -588,6 +594,10 @@ class ReturnRequestServiceTest {
 
         // Dù đơn hàng đã giao quá 7 ngày nhưng phiếu PENDING_APPROVAL đã tạo hợp lệ trước đó vẫn cho phép khách sửa
         existing.setStatus(ReturnRequestStatus.PENDING_APPROVAL);
+        existing.getImages().add(ReturnRequestImage.builder()
+                .id(99L).returnRequest(existing)
+                .imageUrl("https://res.cloudinary.com/test/image/upload/fashion_website/returns/default.jpg")
+                .build());
         order.setDeliveredAt(NOW.minusDays(10));
         when(returnRequestItemRepository.findForReturnValidation(101L)).thenReturn(List.of());
         var editedAfterWindow = service.updateReturnRequest(5L, validChangeOfMind);
@@ -626,7 +636,7 @@ class ReturnRequestServiceTest {
         // Sau khi hủy, toàn bộ 3 chiếc trong phiếu CANCELLED được giải phóng để tạo phiếu mới.
         when(returnRequestItemRepository.findForReturnValidation(101L)).thenReturn(List.of(
                 previous(ReturnRequestStatus.CANCELLED, 3, null)));
-        assertNotNull(service.createReturnRequest(request(3)));
+        assertNotNull(createWithDefaultImage(request(3)));
     }
 
     /**
@@ -690,9 +700,17 @@ class ReturnRequestServiceTest {
         assertEquals(NOW, response.getRefundEligibleAt());
         assertEquals("0123456789", response.getBankAccountNumber());
 
-        // Bấm gửi lặp lại cùng tài khoản khi đã ở WAITING_REFUND sẽ bị chặn chống trùng
-        AppException duplicate = assertThrows(AppException.class, () -> service.provideBankAccount(5L, bankReq));
-        assertSame(ReturnRequestErrorCode.RETURN_BANK_ACCOUNT_ALREADY_PROVIDED, duplicate.getErrorCode());
+        // Khi đã ở WAITING_REFUND thì khóa hẳn việc tự đổi STK (cả gửi lặp lẫn đổi STK mới)
+        AppException lockedSame = assertThrows(AppException.class, () -> service.provideBankAccount(5L, bankReq));
+        assertSame(ReturnRequestErrorCode.RETURN_BANK_UPDATE_NOT_ALLOWED, lockedSame.getErrorCode());
+
+        var anotherBankReq = ReturnRequestBankAccountRequest.builder()
+                .bankName("MB Bank")
+                .accountNumber("0987654321")
+                .accountHolderName("NGUYEN VAN B")
+                .build();
+        AppException lockedOther = assertThrows(AppException.class, () -> service.provideBankAccount(5L, anotherBankReq));
+        assertSame(ReturnRequestErrorCode.RETURN_BANK_UPDATE_NOT_ALLOWED, lockedOther.getErrorCode());
     }
 
     /**
@@ -793,6 +811,10 @@ class ReturnRequestServiceTest {
         req.getItems().add(ReturnRequestItem.builder()
                 .id(1L).returnRequest(req).orderItem(orderItem)
                 .oldVariant(orderItem.getProductVariant()).quantity(2).build());
+        req.getImages().add(ReturnRequestImage.builder()
+                .id(1L).returnRequest(req)
+                .imageUrl("https://res.cloudinary.com/test/image/upload/fashion_website/returns/default.jpg")
+                .build());
         return req;
     }
 
@@ -802,7 +824,7 @@ class ReturnRequestServiceTest {
      */
     @Test
     void createReturnFallsBackToOrderShippingSnapshotWhenPickupAddressIdIsNull() {
-        var response = service.createReturnRequest(request(1));
+        var response = createWithDefaultImage(request(1));
 
         assertEquals("Nguyễn Văn A", response.getPickupContactName());
         assertEquals("0901234567", response.getPickupPhone());
@@ -833,7 +855,7 @@ class ReturnRequestServiceTest {
         req.setPickupContactName("  Trần Thị B  ");
         req.setPickupPhone("0988777666");
 
-        var response = service.createReturnRequest(req);
+        var response = createWithDefaultImage(req);
 
         assertEquals("Trần Thị B", response.getPickupContactName());
         assertEquals("0988777666", response.getPickupPhone());
@@ -1055,8 +1077,197 @@ class ReturnRequestServiceTest {
         verify(shippingService).cancelReturnPickupOrderIfPresent("GHN-REAL-CANCEL-1", "RT-32");
     }
 
+    /**
+     * Kiểm thử cờ {@code selfDropOff}:
+     * 1) Tạo phiếu với {@code selfDropOff = true} không lưu 5 trường địa chỉ/liên hệ lấy hàng (ngay cả khi đơn gốc có sẵn);
+     * 2) Sửa phiếu đổi từ tự mang sang {@code selfDropOff = false} tự khôi phục địa chỉ lấy hàng từ đơn gốc;
+     * 3) Sửa phiếu chuyển lại {@code selfDropOff = true} xóa trắng lại 5 trường lấy hàng.
+     */
+    @Test
+    void selfDropOffControlsPickupAddressPersistenceOnCreateAndUpdate() {
+        // 1. Tạo phiếu với selfDropOff = true -> không lưu pickup* và không tra userAddressRepository
+        var createReq = request(1);
+        createReq.setSelfDropOff(true);
+        createReq.setPickupContactName("Khách ghi thừa");
+        createReq.setPickupPhone("0909999999");
+
+        var created = createWithDefaultImage(createReq);
+        assertNull(created.getPickupAddress());
+        assertNull(created.getPickupProvinceName());
+        assertNull(created.getPickupWardName());
+        assertNull(created.getPickupContactName());
+        assertNull(created.getPickupPhone());
+        verify(userAddressRepository, never()).findByIdAndUserId(any(), any());
+
+        // 2. Đổi lại sang gọi shipper (selfDropOff = false) -> tự khôi phục từ Order gốc
+        var entity = existingPendingRequest(40L);
+        entity.setPickupAddress(null);
+        entity.setPickupProvinceName(null);
+        entity.setPickupWardName(null);
+        entity.setPickupContactName(null);
+        entity.setPickupPhone(null);
+        when(returnRequestRepository.findOwnedReturnRequestForUpdate(40L, 7L)).thenReturn(Optional.of(entity));
+
+        var restoreReq = ReturnRequestUpdateRequest.builder()
+                .reason("CHANGE_OF_MIND")
+                .reasonDetail("Đổi ý gọi shipper đến lấy")
+                .items(List.of(item(1)))
+                .selfDropOff(false)
+                .build();
+        var restored = service.updateReturnRequest(40L, restoreReq);
+        assertEquals("12 Nguyễn Văn Bảo, Gò Vấp", restored.getPickupAddress());
+        assertEquals("Hồ Chí Minh", restored.getPickupProvinceName());
+        assertEquals("Phường Hạnh Thông", restored.getPickupWardName());
+        assertEquals("Nguyễn Văn A", restored.getPickupContactName());
+        assertEquals("0901234567", restored.getPickupPhone());
+
+        // 3. Sửa lại thành selfDropOff = true -> xóa trắng 5 trường pickup*
+        var clearReq = ReturnRequestUpdateRequest.builder()
+                .reason("CHANGE_OF_MIND")
+                .reasonDetail("Khách tự mang đến cửa hàng")
+                .items(List.of(item(1)))
+                .selfDropOff(true)
+                .build();
+        var cleared = service.updateReturnRequest(40L, clearReq);
+        assertNull(cleared.getPickupAddress());
+        assertNull(cleared.getPickupProvinceName());
+        assertNull(cleared.getPickupWardName());
+        assertNull(cleared.getPickupContactName());
+        assertNull(cleared.getPickupPhone());
+    }
+
+    /**
+     * Kiểm thử tính sẵn tiền hoàn tạm tính ngay lúc tạo/sửa phiếu và giữ/xóa lẻ từng ảnh minh chứng khi sửa phiếu.
+     */
+    @Test
+    void calculatesProvisionalRefundAndSupportsSelectiveImageRetentionOnUpdate() {
+        orderItem.setUnitPrice(new java.math.BigDecimal("100000"));
+        orderItem.setTotalPrice(new java.math.BigDecimal("300000"));
+        order.setSubtotal(new java.math.BigDecimal("300000"));
+        order.setDiscountAmount(new java.math.BigDecimal("30000"));
+        order.setOrderItems(List.of(orderItem));
+
+        // 1. Tạo phiếu trả 2/3 áo với đơn hàng giảm 30k/300k (thực trả 270k -> 90k/chiếc) => tạm tính 180k
+        var created = createWithDefaultImage(request(2));
+        assertEquals(0, new java.math.BigDecimal("180000").compareTo(created.getItemsRefundAmount()));
+        assertEquals(0, new java.math.BigDecimal("180000").compareTo(created.getRefundAmount()));
+        assertEquals(0, new java.math.BigDecimal("180000").compareTo(created.getItems().getFirst().getItemRefundAmount()));
+
+        // 2. Sửa phiếu: giữ lại ảnh 1, xóa ảnh 2, thêm ảnh 3 mới + giảm số lượng còn 1 chiếc (tạm tính 90k)
+        String img1 = "https://res.cloudinary.com/test/image/upload/fashion_website/returns/1.jpg";
+        String img2 = "https://res.cloudinary.com/test/image/upload/fashion_website/returns/2.jpg";
+        String img3 = "https://res.cloudinary.com/test/image/upload/fashion_website/returns/3.jpg";
+        var entity = existingPendingRequest(41L);
+        entity.setImages(new java.util.ArrayList<>(List.of(
+                ReturnRequestImage.builder().id(1L).returnRequest(entity).imageUrl(img1).build(),
+                ReturnRequestImage.builder().id(2L).returnRequest(entity).imageUrl(img2).build()
+        )));
+        when(returnRequestRepository.findOwnedReturnRequestForUpdate(41L, 7L)).thenReturn(Optional.of(entity));
+
+        var newFile = new MockMultipartFile("images", "3.jpg", "image/jpeg", new byte[]{1, 2});
+        when(imageService.upload(List.of(newFile))).thenReturn(List.of(img3));
+
+        var updateReq = ReturnRequestUpdateRequest.builder()
+                .reason("DEFECTIVE")
+                .reasonDetail("Giữ ảnh 1, xóa ảnh 2, thêm ảnh 3")
+                .items(List.of(item(1)))
+                .retainedImageUrls(List.of(img1))
+                .build();
+
+        var updated = service.updateReturnRequest(41L, updateReq, List.of(newFile));
+        assertEquals(List.of(img1, img3), updated.getImages().stream().map(i -> i.getImageUrl()).toList());
+        assertEquals(0, new java.math.BigDecimal("90000").compareTo(updated.getRefundAmount()));
+        verify(imageService).deleteOldImagesAfterCommit(List.of(img2));
+
+        // 3. Chặn nếu truyền URL lạ không thuộc phiếu hiện tại vào retainedImageUrls
+        var tamperedReq = ReturnRequestUpdateRequest.builder()
+                .reason("DEFECTIVE")
+                .reasonDetail("URL giả")
+                .items(List.of(item(1)))
+                .retainedImageUrls(List.of("https://evil.example.com/fake.jpg"))
+                .build();
+        var error = assertThrows(AppException.class, () -> service.updateReturnRequest(41L, tamperedReq));
+        assertSame(ReturnRequestErrorCode.IMAGE_UPLOAD_REQUIRED, error.getErrorCode());
+    }
+
+    /**
+     * Kiểm thử ước tính cước GHN ngay lúc tạo phiếu Đổi ý và phân biệt cờ {@code selfDropOff}:
+     * 1) Phiếu tự mang đến shop: {@code selfDropOff = true}, phí ship = 0đ, không gọi GHN preview;
+     * 2) Phiếu Đổi ý gọi shipper GHN: {@code selfDropOff = false}, tự gọi preview GHN điền sẵn cước dự kiến 30.000đ và trừ vào tiền hoàn tạm tính;
+     * 3) Khi GHN preview lỗi tạm thời: không chặn khách tạo phiếu, giữ {@code returnShippingFee = null}.
+     */
+    @Test
+    void previewsGhnShippingFeeForChangeOfMindPickupAndExposesSelfDropOffFlag() {
+        orderItem.setUnitPrice(new java.math.BigDecimal("100000"));
+        orderItem.setTotalPrice(new java.math.BigDecimal("300000"));
+        order.setSubtotal(new java.math.BigDecimal("300000"));
+        order.setDiscountAmount(java.math.BigDecimal.ZERO);
+        order.setOrderItems(List.of(orderItem));
+
+        // 1. Tự mang đến cửa hàng -> selfDropOff = true, phí ship = 0đ
+        var selfDropReq = request(1);
+        selfDropReq.setSelfDropOff(true);
+        var selfDropRes = createWithDefaultImage(selfDropReq);
+        assertTrue(Boolean.TRUE.equals(selfDropRes.getSelfDropOff()));
+        assertEquals(0, java.math.BigDecimal.ZERO.compareTo(selfDropRes.getReturnShippingFee()));
+        assertEquals(0, java.math.BigDecimal.ZERO.compareTo(selfDropRes.getGhnShippingFee()));
+        verify(shippingService, never()).previewReturnPickupFee(any(), any());
+
+        // 2. Đổi ý gọi shipper -> gọi preview GHN được 30.000đ -> tiền hoàn tạm tính 200k - 30k = 170k
+        var ghnReq = new iuh.fit.fashionwebsite.dto.request.shipping.GhnOrderCreationRequest();
+        when(shippingService.buildReturnPickupOrderRequest(any())).thenReturn(ghnReq);
+        when(shippingService.previewReturnPickupFee(eq(ghnReq), any())).thenReturn(30000L);
+        when(returnRequestRepository.findOwnedReturnRequestForUpdate(1L, 7L)).thenAnswer(inv -> Optional.of(
+                ReturnRequest.builder()
+                        .id(1L)
+                        .user(user)
+                        .order(order)
+                        .returnCode("RT-PREVIEW-1")
+                        .reason("CHANGE_OF_MIND")
+                        .status(ReturnRequestStatus.PENDING_APPROVAL)
+                        .pickupAddress("12 Nguyễn Văn Bảo, Gò Vấp")
+                        .pickupProvinceName("Hồ Chí Minh")
+                        .pickupWardName("Phường Hạnh Thông")
+                        .pickupContactName("Nguyễn Văn A")
+                        .pickupPhone("0901234567")
+                        .itemsRefundAmount(new java.math.BigDecimal("200000"))
+                        .refundAmount(new java.math.BigDecimal("200000"))
+                        .build()
+        ));
+
+        var pickupRes = createWithDefaultImage(request(2));
+        assertFalse(Boolean.TRUE.equals(pickupRes.getSelfDropOff()));
+        assertEquals(0, new java.math.BigDecimal("30000").compareTo(pickupRes.getGhnShippingFee()));
+        assertEquals(0, new java.math.BigDecimal("30000").compareTo(pickupRes.getReturnShippingFee()));
+        assertEquals(0, new java.math.BigDecimal("170000").compareTo(pickupRes.getRefundAmount()));
+
+        // 3. Nếu GHN preview lỗi -> vẫn cho tạo phiếu, giữ returnShippingFee = null
+        when(shippingService.previewReturnPickupFee(eq(ghnReq), any()))
+                .thenThrow(new AppException(ReturnRequestErrorCode.RETURN_SHIPPING_ORDER_FAILED));
+        var fallbackRes = createWithDefaultImage(request(1));
+        assertFalse(Boolean.TRUE.equals(fallbackRes.getSelfDropOff()));
+        assertNull(fallbackRes.getReturnShippingFee());
+        assertEquals(0, new java.math.BigDecimal("100000").compareTo(fallbackRes.getRefundAmount()));
+    }
+
+    private MockMultipartFile defaultImage() {
+        return new MockMultipartFile("images", "evidence.jpg", "image/jpeg", new byte[]{1});
+    }
+
+    private iuh.fit.fashionwebsite.dto.response.ReturnRequestResponse createWithDefaultImage(
+            ReturnRequestCreationRequest request) {
+        return service.createReturnRequest(request, List.of(defaultImage()));
+    }
+
     private void assertRejected(ReturnRequestErrorCode expected, ReturnRequestCreationRequest request) {
-        AppException error = assertThrows(AppException.class, () -> service.createReturnRequest(request));
+        AppException error = assertThrows(AppException.class, () -> {
+            if (expected == ReturnRequestErrorCode.IMAGES_REQUIRED
+                    || expected == ReturnRequestErrorCode.IMAGE_UPLOAD_REQUIRED) {
+                service.createReturnRequest(request);
+            } else {
+                service.createReturnRequest(request, List.of(defaultImage()));
+            }
+        });
         assertSame(expected, error.getErrorCode());
         verify(returnRequestRepository, never()).save(any());
     }
