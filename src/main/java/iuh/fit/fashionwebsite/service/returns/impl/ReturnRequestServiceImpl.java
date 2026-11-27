@@ -5,6 +5,7 @@ import iuh.fit.fashionwebsite.dto.request.ReturnRequestConfirmPlanRequest;
 import iuh.fit.fashionwebsite.dto.request.ReturnRequestCreationRequest;
 import iuh.fit.fashionwebsite.dto.request.ReturnRequestItemRequest;
 import iuh.fit.fashionwebsite.dto.request.ReturnRequestUpdateRequest;
+import iuh.fit.fashionwebsite.dto.request.shipping.GhnOrderCreationRequest;
 import iuh.fit.fashionwebsite.dto.response.ReturnRequestResponse;
 import iuh.fit.fashionwebsite.entity.Order;
 import iuh.fit.fashionwebsite.entity.OrderItem;
@@ -24,18 +25,22 @@ import iuh.fit.fashionwebsite.repository.OrderRepository;
 import iuh.fit.fashionwebsite.repository.ReturnRequestItemRepository;
 import iuh.fit.fashionwebsite.repository.ReturnRequestRepository;
 import iuh.fit.fashionwebsite.repository.UserAddressRepository;
+import iuh.fit.fashionwebsite.service.returns.ReturnBankCatalog;
+import iuh.fit.fashionwebsite.service.returns.ReturnRefundCalculator;
 import iuh.fit.fashionwebsite.service.returns.ReturnRequestCreatedEvent;
 import iuh.fit.fashionwebsite.service.returns.ReturnRequestImageService;
 import iuh.fit.fashionwebsite.service.returns.ReturnRequestService;
 import iuh.fit.fashionwebsite.service.returns.ReturnRequestShippingService;
 import iuh.fit.fashionwebsite.service.returns.ReturnRequestStatusChangedEvent;
 import iuh.fit.fashionwebsite.service.user.UserService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -59,6 +64,7 @@ import java.util.UUID;
  */
 @Service
 @Validated
+@Slf4j
 public class ReturnRequestServiceImpl implements ReturnRequestService {
 
     private final OrderRepository orderRepository;
@@ -72,6 +78,8 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
     private final ReturnRequestImageService returnRequestImageService;
     private final ApplicationEventPublisher eventPublisher;
     private final ReturnRequestShippingService returnRequestShippingService;
+    private final ReturnRefundCalculator returnRefundCalculator;
+    private final TransactionTemplate transactionTemplate;
 
     /**
      * Constructor tương thích ngược phục vụ unit test không cần mock {@link ReturnRequestShippingService}.
@@ -98,12 +106,78 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
                 returnRequestClock,
                 returnRequestImageService,
                 eventPublisher,
+                null,
+                new ReturnRefundCalculator()
+        );
+    }
+
+    /**
+     * Constructor tương thích ngược phục vụ unit test không cần inject {@link ReturnRefundCalculator}.
+     */
+    public ReturnRequestServiceImpl(
+            OrderRepository orderRepository,
+            OrderItemRepository orderItemRepository,
+            ReturnRequestRepository returnRequestRepository,
+            ReturnRequestItemRepository returnRequestItemRepository,
+            UserAddressRepository userAddressRepository,
+            ReturnRequestMapper returnRequestMapper,
+            UserService userService,
+            Clock returnRequestClock,
+            ReturnRequestImageService returnRequestImageService,
+            ApplicationEventPublisher eventPublisher,
+            ReturnRequestShippingService returnRequestShippingService) {
+        this(
+                orderRepository,
+                orderItemRepository,
+                returnRequestRepository,
+                returnRequestItemRepository,
+                userAddressRepository,
+                returnRequestMapper,
+                userService,
+                returnRequestClock,
+                returnRequestImageService,
+                eventPublisher,
+                returnRequestShippingService,
+                new ReturnRefundCalculator(),
                 null
         );
     }
 
     /**
-     * Constructor chính tiêm đầy đủ phụ thuộc (bao gồm dịch vụ hủy vận đơn GHN khi khách hủy phiếu).
+     * Constructor tương thích ngược phục vụ unit test không cần {@link TransactionTemplate}.
+     */
+    public ReturnRequestServiceImpl(
+            OrderRepository orderRepository,
+            OrderItemRepository orderItemRepository,
+            ReturnRequestRepository returnRequestRepository,
+            ReturnRequestItemRepository returnRequestItemRepository,
+            UserAddressRepository userAddressRepository,
+            ReturnRequestMapper returnRequestMapper,
+            UserService userService,
+            Clock returnRequestClock,
+            ReturnRequestImageService returnRequestImageService,
+            ApplicationEventPublisher eventPublisher,
+            ReturnRequestShippingService returnRequestShippingService,
+            ReturnRefundCalculator returnRefundCalculator) {
+        this(
+                orderRepository,
+                orderItemRepository,
+                returnRequestRepository,
+                returnRequestItemRepository,
+                userAddressRepository,
+                returnRequestMapper,
+                userService,
+                returnRequestClock,
+                returnRequestImageService,
+                eventPublisher,
+                returnRequestShippingService,
+                returnRefundCalculator,
+                null
+        );
+    }
+
+    /**
+     * Constructor chính tiêm đầy đủ phụ thuộc (bao gồm dịch vụ hủy/xem trước cước GHN, bộ tính tiền hoàn và TransactionTemplate).
      */
     @Autowired
     public ReturnRequestServiceImpl(
@@ -117,7 +191,9 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
             Clock returnRequestClock,
             ReturnRequestImageService returnRequestImageService,
             ApplicationEventPublisher eventPublisher,
-            ReturnRequestShippingService returnRequestShippingService) {
+            ReturnRequestShippingService returnRequestShippingService,
+            ReturnRefundCalculator returnRefundCalculator,
+            TransactionTemplate transactionTemplate) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.returnRequestRepository = returnRequestRepository;
@@ -129,6 +205,10 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
         this.returnRequestImageService = returnRequestImageService;
         this.eventPublisher = eventPublisher;
         this.returnRequestShippingService = returnRequestShippingService;
+        this.returnRefundCalculator = returnRefundCalculator == null
+                ? new ReturnRefundCalculator()
+                : returnRefundCalculator;
+        this.transactionTemplate = transactionTemplate;
     }
 
     /**
@@ -138,7 +218,6 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
      * @return {@link ReturnRequestResponse} thông tin phiếu trả hàng vừa được tạo.
      */
     @Override
-    @Transactional
     public ReturnRequestResponse createReturnRequest(ReturnRequestCreationRequest request) {
         // Ủy quyền về hàm dùng chung với danh sách ảnh rỗng để tránh lặp lại logic nghiệp vụ.
         return createReturnRequest(request, List.of());
@@ -152,8 +231,14 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
      * @return {@link ReturnRequestResponse} thông tin phiếu trả hàng đã lưu kèm danh sách ảnh và sản phẩm.
      */
     @Override
-    @Transactional
     public ReturnRequestResponse createReturnRequest(ReturnRequestCreationRequest request, List<MultipartFile> images) {
+        SavedReturnDraft draft = executeInTransaction(() -> createReturnRequestInTransaction(request, images));
+        return resolveAndPersistEstimatedShippingFee(draft);
+    }
+
+    private SavedReturnDraft createReturnRequestInTransaction(
+            ReturnRequestCreationRequest request,
+            List<MultipartFile> images) {
         User currentUser = userService.getCurrentUserEntity();
         // Cùng một lỗi cho đơn không tồn tại và đơn của người khác để không lộ thông tin.
         Order order = orderRepository.findOwnedOrderForReturn(request.getOrderId(), currentUser.getId())
@@ -166,13 +251,14 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
         }
         List<MultipartFile> files = images == null ? List.of() : images;
         returnRequestImageService.validate(files);
-        // Với lý do hàng lỗi (DEFECTIVE) hoặc giao sai (WRONG_ITEM), bắt buộc phải có ít nhất 1 ảnh bằng chứng.
-        if (!"CHANGE_OF_MIND".equals(request.getReason()) && files.isEmpty()) {
+        // Bắt buộc có ít nhất 1 ảnh minh chứng cho mọi lý do trả hàng (Hàng lỗi, Giao sai và Đổi ý).
+        if (files.isEmpty()) {
             throw new AppException(ReturnRequestErrorCode.IMAGES_REQUIRED);
         }
 
         // Kiểm tra tất cả sản phẩm xin trả trước khi upload ảnh để tránh tốn tài nguyên upload khi dữ liệu sai.
         Map<Long, OrderItem> orderItems = validateRequestedItems(order.getId(), request.getItems(), null);
+        ReturnBankCatalog.validateBankAccountNumber(request.getBankName(), request.getAccountNumber());
 
         ReturnRequest returnRequest = returnRequestMapper.toReturnRequest(request);
         returnRequest.setUser(currentUser);
@@ -192,13 +278,15 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
         for (var image : returnRequest.getImages()) {
             image.setReturnRequest(returnRequest);
         }
+        applyProvisionalRefundAmounts(order, returnRequest);
+        applyInitialShippingFeePolicy(returnRequest);
 
         // Cascade lưu phiếu, dòng hàng và ảnh trong cùng giao dịch; có lỗi thì rollback.
         ReturnRequest savedRequest = returnRequestRepository.save(returnRequest);
         // Phát sự kiện để module Thông báo xử lý bất đồng bộ sau khi transaction DB commit thành công.
         eventPublisher.publishEvent(new ReturnRequestCreatedEvent(currentUser.getId(),
                 savedRequest.getId(), savedRequest.getReturnCode()));
-        return returnRequestMapper.toReturnRequestResponse(savedRequest);
+        return buildSavedDraft(savedRequest, currentUser.getId());
     }
 
     /**
@@ -242,7 +330,6 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
      * @return {@link ReturnRequestResponse} thông tin phiếu sau khi lưu.
      */
     @Override
-    @Transactional
     public ReturnRequestResponse updateReturnRequest(Long id, ReturnRequestUpdateRequest request) {
         return updateReturnRequest(id, request, List.of());
     }
@@ -256,8 +343,15 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
      * @return {@link ReturnRequestResponse} thông tin phiếu sau khi cập nhật.
      */
     @Override
-    @Transactional
     public ReturnRequestResponse updateReturnRequest(Long id, ReturnRequestUpdateRequest request, List<MultipartFile> images) {
+        SavedReturnDraft draft = executeInTransaction(() -> updateReturnRequestInTransaction(id, request, images));
+        return resolveAndPersistEstimatedShippingFee(draft);
+    }
+
+    private SavedReturnDraft updateReturnRequestInTransaction(
+            Long id,
+            ReturnRequestUpdateRequest request,
+            List<MultipartFile> images) {
         User currentUser = userService.getCurrentUserEntity();
         // Khóa bi quan dòng phiếu trả hàng trước khi kiểm tra trạng thái để tránh sửa cùng lúc với lúc shop duyệt.
         ReturnRequest returnRequest = getLockedOwnedReturnRequest(id, currentUser.getId());
@@ -277,14 +371,23 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
         List<MultipartFile> files = images == null ? List.of() : images;
         returnRequestImageService.validate(files);
 
-        // Nếu không gửi ảnh mới thì tính theo số lượng ảnh cũ hiện có để đảm bảo phiếu vẫn thỏa điều kiện tối đa 5 ảnh và bắt buộc có ảnh khi không phải đổi ý.
-        int effectiveImageCount = !files.isEmpty()
-                ? files.size()
-                : (returnRequest.getImages() == null ? 0 : returnRequest.getImages().size());
+        List<ReturnRequestImage> existingImages = returnRequest.getImages() == null
+                ? List.of()
+                : new ArrayList<>(returnRequest.getImages());
+        boolean selectiveImageMode = request.getRetainedImageUrls() != null;
+        List<ReturnRequestImage> retainedImages = List.of();
+        if (selectiveImageMode) {
+            retainedImages = resolveRetainedImages(existingImages, request.getRetainedImageUrls());
+        }
+
+        // Nếu bật giữ ảnh chọn lọc thì tổng số ảnh = ảnh giữ lại + ảnh mới; ngược lại giữ hành vi cũ (ảnh mới thay hết hoặc giữ nguyên ảnh cũ).
+        int effectiveImageCount = selectiveImageMode
+                ? retainedImages.size() + files.size()
+                : (!files.isEmpty() ? files.size() : existingImages.size());
         if (effectiveImageCount > 5) {
             throw new AppException(ReturnRequestErrorCode.TOO_MANY_IMAGES);
         }
-        if (!"CHANGE_OF_MIND".equals(request.getReason()) && effectiveImageCount == 0) {
+        if (effectiveImageCount == 0) {
             throw new AppException(ReturnRequestErrorCode.IMAGES_REQUIRED);
         }
 
@@ -302,6 +405,7 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
         if (request.getAccountHolderName() != null) {
             returnRequest.setAccountHolderName(request.getAccountHolderName());
         }
+        ReturnBankCatalog.validateBankAccountNumber(returnRequest.getBankName(), returnRequest.getAccountNumber());
         // Cập nhật địa chỉ/liên hệ lấy hàng (nếu khách có truyền mới) trước khi tải ảnh mới lên Cloudinary.
         applyPickupAddressForUpdate(returnRequest, currentUser, request);
 
@@ -320,12 +424,36 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
             returnRequest.getItems().clear();
             returnRequest.getItems().addAll(updatedItems);
         }
+        applyProvisionalRefundAmounts(order, returnRequest);
+        applyInitialShippingFeePolicy(returnRequest);
 
         List<String> oldImageUrls = List.of();
-        if (!files.isEmpty()) {
+        if (selectiveImageMode) {
+            List<ReturnRequestImage> nextImages = new ArrayList<>(retainedImages);
+            if (!files.isEmpty()) {
+                List<ReturnRequestImage> newImages = returnRequestMapper.toReturnRequestImages(returnRequestImageService.upload(files));
+                for (ReturnRequestImage image : newImages) {
+                    image.setReturnRequest(returnRequest);
+                }
+                nextImages.addAll(newImages);
+            }
+            java.util.Set<String> keptUrlSet = new java.util.HashSet<>();
+            for (ReturnRequestImage kept : retainedImages) {
+                keptUrlSet.add(kept.getImageUrl());
+            }
+            oldImageUrls = existingImages.stream()
+                    .map(ReturnRequestImage::getImageUrl)
+                    .filter(url -> !keptUrlSet.contains(url))
+                    .toList();
+            if (returnRequest.getImages() == null) {
+                returnRequest.setImages(new ArrayList<>(nextImages));
+            } else {
+                returnRequest.getImages().clear();
+                returnRequest.getImages().addAll(nextImages);
+            }
+        } else if (!files.isEmpty()) {
             // Lưu lại URL ảnh cũ trước khi thay mới để chỉ xóa trên Cloudinary sau khi DB đã lưu thành công.
-            oldImageUrls = returnRequest.getImages() == null ? List.of()
-                    : returnRequest.getImages().stream().map(ReturnRequestImage::getImageUrl).toList();
+            oldImageUrls = existingImages.stream().map(ReturnRequestImage::getImageUrl).toList();
             List<ReturnRequestImage> newImages = returnRequestMapper.toReturnRequestImages(returnRequestImageService.upload(files));
             for (ReturnRequestImage image : newImages) {
                 image.setReturnRequest(returnRequest);
@@ -342,7 +470,7 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
         if (!oldImageUrls.isEmpty()) {
             returnRequestImageService.deleteOldImagesAfterCommit(oldImageUrls);
         }
-        return returnRequestMapper.toReturnRequestResponse(savedRequest);
+        return buildSavedDraft(savedRequest, currentUser.getId());
     }
 
     /**
@@ -412,21 +540,16 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
     public ReturnRequestResponse provideBankAccount(Long id, ReturnRequestBankAccountRequest request) {
         User currentUser = userService.getCurrentUserEntity();
         ReturnRequest returnRequest = getLockedOwnedReturnRequest(id, currentUser.getId());
-        // Không cho phép đổi STK khi phiếu đã hoàn tiền xong hoặc đã đóng (hủy/từ chối).
-        if (returnRequest.getStatus() == ReturnRequestStatus.REFUNDED
+        // Khóa đổi STK khi phiếu đã xếp hàng chờ kế toán chuyển khoản (WAITING_REFUND) hoặc đã đóng (hoàn tất/hủy/từ chối).
+        if (returnRequest.getStatus() == ReturnRequestStatus.WAITING_REFUND
+                || returnRequest.getStatus() == ReturnRequestStatus.REFUNDED
                 || returnRequest.getStatus() == ReturnRequestStatus.CANCELLED
                 || returnRequest.getStatus() == ReturnRequestStatus.REJECTED) {
             throw new AppException(ReturnRequestErrorCode.RETURN_BANK_UPDATE_NOT_ALLOWED);
         }
-        // Chặn thao tác gửi lặp y hệt thông tin STK khi đơn đã ở trạng thái chờ hoàn tiền.
-        if (returnRequest.getStatus() == ReturnRequestStatus.WAITING_REFUND
-                && Objects.equals(returnRequest.getBankName(), request.getBankName())
-                && Objects.equals(returnRequest.getAccountNumber(), request.getAccountNumber())
-                && Objects.equals(returnRequest.getAccountHolderName(), request.getAccountHolderName())) {
-            throw new AppException(ReturnRequestErrorCode.RETURN_BANK_ACCOUNT_ALREADY_PROVIDED);
-        }
 
         LocalDateTime now = LocalDateTime.now(returnRequestClock);
+        ReturnBankCatalog.validateBankAccountNumber(request.getBankName(), request.getAccountNumber());
         returnRequest.setBankName(request.getBankName());
         returnRequest.setAccountNumber(request.getAccountNumber());
         returnRequest.setAccountHolderName(request.getAccountHolderName());
@@ -484,6 +607,7 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
         if (request.getAccountHolderName() != null && !request.getAccountHolderName().isBlank()) {
             returnRequest.setAccountHolderName(request.getAccountHolderName());
         }
+        ReturnBankCatalog.validateBankAccountNumber(returnRequest.getBankName(), returnRequest.getAccountNumber());
 
         if (Boolean.TRUE.equals(request.getAgreed())) {
             // Tình huống 18 & 19: Chỉ chuyển sang diện Đổi ý khi khách đồng ý rõ ràng; giữ nguyên createdAt ban đầu.
@@ -678,42 +802,179 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
      * @param excludedReturnRequestId ID phiếu đang sửa (để loại trừ số lượng cũ của chính nó), null nếu là tạo mới.
      */
     private void checkRemainingQuantity(OrderItem orderItem, int requestedQuantity, Long excludedReturnRequestId) {
-        if (orderItem.getQuantity() == null || orderItem.getQuantity() < 1) {
-            throw new AppException(ReturnRequestErrorCode.RETURN_DATA_INVALID);
-        }
-        long usedQuantity = 0;
-        for (ReturnRequestItem previousItem : returnRequestItemRepository.findForReturnValidation(orderItem.getId())) {
-            // Bỏ qua các dòng thuộc chính phiếu đang chỉnh sửa để không tự cộng dồn số lượng cũ của mình.
-            if (excludedReturnRequestId != null
-                    && previousItem.getReturnRequest() != null
-                    && Objects.equals(previousItem.getReturnRequest().getId(), excludedReturnRequestId)) {
-                continue;
-            }
-            Integer quantity = previousItem.getQuantity();
-            Integer acceptedQuantity = previousItem.getAcceptedQuantity();
-            if (quantity == null || quantity < 1 || previousItem.getReturnRequest() == null
-                    || previousItem.getReturnRequest().getStatus() == null
-                    || (acceptedQuantity != null && (acceptedQuantity < 0 || acceptedQuantity > quantity))) {
-                throw new AppException(ReturnRequestErrorCode.RETURN_DATA_INVALID);
-            }
-            ReturnRequestStatus status = previousItem.getReturnRequest().getStatus();
-            usedQuantity += switch (status) {
-                // Nếu phiếu cũ đã bị từ chối/hủy thì chỉ tính phần acceptedQuantity (thường bằng 0) để nhả lại hạn mức cho khách tạo đơn khác.
-                case REJECTED, CANCELLED -> acceptedQuantity == null ? 0 : acceptedQuantity;
-                case REFUNDED -> {
-                    if (acceptedQuantity == null) {
-                        throw new AppException(ReturnRequestErrorCode.RETURN_DATA_INVALID);
-                    }
-                    yield acceptedQuantity;
-                }
-                // Tất cả bước đang xử lý vẫn giữ số lượng xin trả, kể cả lúc chờ phản hồi.
-                case PENDING_APPROVAL, WAITING_FOR_RETURN_DELIVERY, INSPECTING,
-                     WAITING_CUSTOMER_FEEDBACK, WAITING_REFUND -> quantity;
-            };
-        }
+        long usedQuantity = returnRefundCalculator.calculateUsedQuantity(
+                orderItem,
+                returnRequestItemRepository.findForReturnValidation(orderItem.getId()),
+                excludedReturnRequestId
+        );
         if (requestedQuantity > (long) orderItem.getQuantity() - usedQuantity) {
             throw new AppException(ReturnRequestErrorCode.QUANTITY_EXCEEDED);
         }
+    }
+
+    /**
+     * Tính sẵn số tiền hoàn tạm tính cho từng món và tổng phiếu ngay khi khách tạo hoặc sửa phiếu.
+     */
+    private void applyProvisionalRefundAmounts(Order order, ReturnRequest returnRequest) {
+        if (order == null || returnRequest == null || returnRequest.getItems() == null) {
+            return;
+        }
+        BigDecimal total = BigDecimal.ZERO;
+        for (ReturnRequestItem item : returnRequest.getItems()) {
+            if (item.getOrderItem() == null || item.getQuantity() == null || item.getQuantity() <= 0) {
+                item.setItemRefundAmount(BigDecimal.ZERO);
+                continue;
+            }
+            List<ReturnRequestItem> history =
+                    returnRequestItemRepository.findForReturnValidation(item.getOrderItem().getId());
+            BigDecimal itemRefund = returnRefundCalculator.calculateItemRefundAmount(
+                    order,
+                    item.getOrderItem(),
+                    item.getQuantity(),
+                    returnRequest.getId(),
+                    history
+            );
+            item.setItemRefundAmount(itemRefund);
+            total = total.add(itemRefund);
+        }
+        returnRequest.setItemsRefundAmount(total);
+        returnRequest.setRefundAmount(total);
+    }
+
+    /**
+     * Gán chính sách phí vận chuyển ban đầu ngay lúc tạo/sửa phiếu:
+     * - Tự mang đến cửa hàng: phí ship = 0đ, phí GHN = 0đ.
+     * - Hàng lỗi / giao sai: phí khách chịu = 0đ.
+     * - Đổi ý + gọi shipper GHN: tạm để null để ước tính cước GHN ngoài transaction.
+     */
+    private void applyInitialShippingFeePolicy(ReturnRequest returnRequest) {
+        if (returnRequest == null) {
+            return;
+        }
+        if (isSelfDropOffRequest(returnRequest)) {
+            returnRequest.setReturnShippingFee(BigDecimal.ZERO);
+            returnRequest.setGhnShippingFee(BigDecimal.ZERO);
+            return;
+        }
+        if (!"CHANGE_OF_MIND".equals(returnRequest.getReason())) {
+            returnRequest.setReturnShippingFee(BigDecimal.ZERO);
+            returnRequest.setGhnShippingFee(null);
+            return;
+        }
+        returnRequest.setReturnShippingFee(null);
+        returnRequest.setGhnShippingFee(null);
+    }
+
+    private boolean isSelfDropOffRequest(ReturnRequest returnRequest) {
+        return isBlank(returnRequest.getPickupAddress())
+                && isBlank(returnRequest.getPickupProvinceName())
+                && isBlank(returnRequest.getPickupWardName())
+                && isBlank(returnRequest.getPickupContactName())
+                && isBlank(returnRequest.getPickupPhone());
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private SavedReturnDraft buildSavedDraft(ReturnRequest savedRequest, Long userId) {
+        ReturnRequestResponse response = returnRequestMapper.toReturnRequestResponse(savedRequest);
+        boolean shouldPreview = "CHANGE_OF_MIND".equals(savedRequest.getReason())
+                && !isSelfDropOffRequest(savedRequest)
+                && returnRequestShippingService != null;
+        GhnOrderCreationRequest ghnPayload = null;
+        if (shouldPreview) {
+            try {
+                ghnPayload = returnRequestShippingService.buildReturnPickupOrderRequest(savedRequest);
+            } catch (Exception ex) {
+                log.warn("Không thể dựng payload ước tính cước GHN cho phiếu {}: {}",
+                        savedRequest.getReturnCode(), ex.getMessage());
+            }
+        }
+        return new SavedReturnDraft(
+                response,
+                savedRequest.getId(),
+                userId,
+                savedRequest.getReturnCode(),
+                shouldPreview && ghnPayload != null,
+                ghnPayload
+        );
+    }
+
+    private ReturnRequestResponse resolveAndPersistEstimatedShippingFee(SavedReturnDraft draft) {
+        if (draft == null || !draft.shouldPreviewFee() || draft.ghnRequest() == null || returnRequestShippingService == null) {
+            return draft == null ? null : draft.response();
+        }
+        long previewFee;
+        try {
+            previewFee = returnRequestShippingService.previewReturnPickupFee(draft.ghnRequest(), draft.returnCode());
+        } catch (Exception ex) {
+            log.warn("Không thể ước tính trước cước GHN cho phiếu {} lúc tạo/sửa ({}). Giữ phí tạm trống để tính khi duyệt.",
+                    draft.returnCode(), ex.getMessage());
+            return draft.response();
+        }
+        if (previewFee <= 0) {
+            return draft.response();
+        }
+        BigDecimal fee = BigDecimal.valueOf(previewFee);
+        return executeInTransaction(() -> {
+            ReturnRequest locked = getLockedOwnedReturnRequest(draft.returnRequestId(), draft.userId());
+            if (locked.getStatus() != ReturnRequestStatus.PENDING_APPROVAL
+                    || !"CHANGE_OF_MIND".equals(locked.getReason())
+                    || isSelfDropOffRequest(locked)) {
+                return returnRequestMapper.toReturnRequestResponse(locked);
+            }
+            locked.setGhnShippingFee(fee);
+            locked.setReturnShippingFee(fee);
+            BigDecimal itemsTotal = locked.getItemsRefundAmount() == null ? BigDecimal.ZERO : locked.getItemsRefundAmount();
+            locked.setRefundAmount(BigDecimal.ZERO.max(itemsTotal.subtract(fee)));
+            ReturnRequest updated = returnRequestRepository.save(locked);
+            return returnRequestMapper.toReturnRequestResponse(updated);
+        });
+    }
+
+    private <T> T executeInTransaction(java.util.function.Supplier<T> action) {
+        if (transactionTemplate == null) {
+            return action.get();
+        }
+        return transactionTemplate.execute(status -> action.get());
+    }
+
+    private record SavedReturnDraft(
+            ReturnRequestResponse response,
+            Long returnRequestId,
+            Long userId,
+            String returnCode,
+            boolean shouldPreviewFee,
+            GhnOrderCreationRequest ghnRequest
+    ) {
+    }
+
+    /**
+     * Đối chiếu danh sách URL ảnh cũ khách muốn giữ lại với ảnh hiện có trên phiếu, chống chèn URL lạ từ client.
+     */
+    private List<ReturnRequestImage> resolveRetainedImages(
+            List<ReturnRequestImage> existingImages,
+            List<String> retainedUrls) {
+        if (retainedUrls == null || retainedUrls.isEmpty()) {
+            return List.of();
+        }
+        Map<String, ReturnRequestImage> byUrl = new LinkedHashMap<>();
+        for (ReturnRequestImage existing : existingImages) {
+            if (existing.getImageUrl() != null) {
+                byUrl.put(existing.getImageUrl(), existing);
+            }
+        }
+        Map<String, ReturnRequestImage> selected = new LinkedHashMap<>();
+        for (String rawUrl : retainedUrls) {
+            String url = rawUrl == null ? "" : rawUrl.trim();
+            ReturnRequestImage match = byUrl.get(url);
+            if (match == null) {
+                throw new AppException(ReturnRequestErrorCode.IMAGE_UPLOAD_REQUIRED);
+            }
+            selected.putIfAbsent(url, match);
+        }
+        return new ArrayList<>(selected.values());
     }
 
     /**
@@ -732,6 +993,10 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
             User currentUser,
             ReturnRequestCreationRequest request
     ) {
+        if (Boolean.TRUE.equals(request.getSelfDropOff())) {
+            clearPickupAddress(returnRequest);
+            return;
+        }
         if (request.getPickupAddressId() != null) {
             UserAddress selectedAddress = resolveOwnedCompletePickupAddress(
                     request.getPickupAddressId(), currentUser.getId());
@@ -756,6 +1021,8 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
     /**
      * Chức năng: Cập nhật snapshot địa chỉ và thông tin người liên hệ lấy hàng khi khách sửa phiếu ở trạng thái chờ duyệt.
      * Chỉ ghi đè các thông tin khách có truyền lên; giữ nguyên dữ liệu hiện có nếu khách để trống.
+     * Nếu {@code selfDropOff = true} thì xóa trắng 5 trường lấy hàng; nếu {@code selfDropOff = false} mà thiếu
+     * dữ liệu hiện có thì tự khôi phục từ sổ địa chỉ hoặc đơn hàng gốc.
      *
      * @param returnRequest Phiếu trả hàng đang chỉnh sửa.
      * @param currentUser   Khách hàng đang đăng nhập.
@@ -766,21 +1033,53 @@ public class ReturnRequestServiceImpl implements ReturnRequestService {
             User currentUser,
             ReturnRequestUpdateRequest request
     ) {
+        if (Boolean.TRUE.equals(request.getSelfDropOff())) {
+            clearPickupAddress(returnRequest);
+            return;
+        }
+        Order order = returnRequest.getOrder();
         if (request.getPickupAddressId() != null) {
             UserAddress selectedAddress = resolveOwnedCompletePickupAddress(
                     request.getPickupAddressId(), currentUser.getId());
             returnRequest.setPickupAddress(trimToNull(selectedAddress.getFullAddress()));
             returnRequest.setPickupProvinceName(trimToNull(selectedAddress.getProvinceName()));
             returnRequest.setPickupWardName(trimToNull(selectedAddress.getWardName()));
+        } else if (Boolean.FALSE.equals(request.getSelfDropOff())
+                && trimToNull(returnRequest.getPickupAddress()) == null
+                && order != null) {
+            returnRequest.setPickupAddress(trimToNull(order.getShippingAddress()));
+            returnRequest.setPickupProvinceName(trimToNull(order.getShippingProvinceName()));
+            returnRequest.setPickupWardName(trimToNull(order.getShippingWardName()));
         }
         String contactName = trimToNull(request.getPickupContactName());
         if (contactName != null) {
             returnRequest.setPickupContactName(contactName);
+        } else if (Boolean.FALSE.equals(request.getSelfDropOff())
+                && trimToNull(returnRequest.getPickupContactName()) == null
+                && order != null) {
+            returnRequest.setPickupContactName(trimToNull(order.getShippingRecipientName()));
         }
         String contactPhone = trimToNull(request.getPickupPhone());
         if (contactPhone != null) {
             returnRequest.setPickupPhone(contactPhone);
+        } else if (Boolean.FALSE.equals(request.getSelfDropOff())
+                && trimToNull(returnRequest.getPickupPhone()) == null
+                && order != null) {
+            returnRequest.setPickupPhone(trimToNull(order.getShippingPhone()));
         }
+    }
+
+    /**
+     * Xóa trắng toàn bộ thông tin địa chỉ và người liên hệ lấy hàng khi khách chọn tự mang hàng đến cửa hàng.
+     *
+     * @param returnRequest Phiếu trả hàng cần xóa thông tin lấy hàng.
+     */
+    private void clearPickupAddress(ReturnRequest returnRequest) {
+        returnRequest.setPickupAddress(null);
+        returnRequest.setPickupProvinceName(null);
+        returnRequest.setPickupWardName(null);
+        returnRequest.setPickupContactName(null);
+        returnRequest.setPickupPhone(null);
     }
 
     /**

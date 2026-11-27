@@ -133,11 +133,13 @@ Trong thực tế, có thể xảy ra trường hợp khách hàng gửi yêu c�
 
 ### 5. Yêu cầu về thông tin và hình ảnh khách hàng cung cấp
 - **Thông tin cơ bản:** Mọi yêu cầu trả hàng cần ghi rõ lý do và mô tả ngắn gọn tình trạng sản phẩm.
-- **Hình ảnh đính kèm:** 
-   - Đối với lý do hàng lỗi hoặc giao sai: Bắt buộc có hình ảnh thể hiện sản phẩm và vấn đề khách báo.
-  - Cửa hàng không bắt buộc khách hàng phải có video mở hộp trong mọi trường hợp, nhưng việc có hình ảnh rõ ràng sẽ giúp yêu cầu được phê duyệt nhanh chóng hơn.
-   - **Đã chốt:** tối đa **5 ảnh cho một yêu cầu**, mỗi ảnh tối đa **5 MB**. Chấp nhận **JPG, JPEG, PNG và WebP**. Hàng lỗi/giao sai phải có ảnh; đổi ý không bắt buộc ảnh theo quy tắc này.
-   - Nếu ảnh quá lớn hoặc không đúng định dạng, hệ thống báo rõ để khách chọn lại; không hiển thị như ảnh đã tải thành công khi thực tế tải lỗi.
+- **Hình ảnh đính kèm (Sàng lọc trước khi duyệt):**
+  - **Bắt buộc đối với mọi yêu cầu trả hàng:**
+    - **Lý do Hàng lỗi / Giao sai:** Tối thiểu **1 ảnh** thể hiện rõ sản phẩm và vị trí lỗi hoặc sai lệch.
+    - **Lý do Đổi ý:** Tối thiểu **1 ảnh** chụp tổng thể sản phẩm còn nguyên vẹn và đầy đủ tem, mác đính kèm.
+  - Cửa hàng không bắt buộc khách hàng phải gửi video. Việc cung cấp ảnh rõ ràng giúp cửa hàng thẩm định điều kiện ngay ở bước Chờ duyệt, tránh phát sinh gửi hàng không đạt chuẩn về kho.
+  - **Giới hạn kỹ thuật:** Tối đa **5 ảnh/yêu cầu**, mỗi ảnh tối đa **5 MB**, định dạng **JPG, JPEG, PNG, WebP**.
+  - Nếu ảnh quá lớn hoặc không đúng định dạng, hệ thống báo rõ để khách chọn lại; không hiển thị như ảnh đã tải thành công khi thực tế tải lỗi.
 
 ---
 
@@ -249,7 +251,7 @@ Quy trình chuẩn gồm 6 bước thực hiện mạch lạc và chặt chẽ:
 - **Thời hạn gửi yêu cầu:** Trong vòng **7 ngày** (tính đủ 7 × 24 giờ = 168 giờ) kể từ thời điểm nhân viên giao vận giao hàng thành công tới tay khách hàng.
   - *Ví dụ:* Kiện hàng được bàn giao thành công lúc 10:00 sáng ngày 01/10 thì khách được gửi yêu cầu chậm nhất lúc 10:00 sáng ngày 08/10, gồm cả đúng thời điểm 10:00 này.
   - Thời hạn được xác định tại thời điểm khách hàng bấm gửi trên hệ thống. Nếu khách gửi đúng hạn, dù nhân viên cửa hàng duyệt sau đó thì yêu cầu của khách vẫn luôn được đảm bảo giải quyết đầy đủ.
-- **Thao tác của khách:** Khách hàng vào mục quản lý đơn hàng, chọn sản phẩm cần trả, chọn lý do và mô tả. Với hàng lỗi/giao sai, đính kèm ảnh như quy định tại Phần II; đổi ý không bị bắt buộc ảnh theo quy tắc này.
+- **Thao tác của khách:** Khách hàng vào mục quản lý đơn hàng (có API xem chi tiết từng đơn hàng riêng của khách kèm sẵn trạng thái còn hạn 7 ngày và số lượng còn lại được phép trả của từng món), chọn sản phẩm cần trả, chọn lý do, mô tả và đính kèm tối thiểu 1 ảnh theo đúng quy định tại Phần II (áp dụng cho cả lý do Hàng lỗi/Giao sai lẫn Đổi ý). Ngay khi tạo hoặc sửa phiếu, hệ thống tính sẵn **số tiền hoàn tạm tính** theo đúng tỷ lệ phân bổ giảm giá/khuyến mãi của đơn gốc, đồng thời trả cờ tự mang hàng (`selfDropOff`): nếu tự mang đến cửa hàng hoặc hàng lỗi/giao sai thì phí vận chuyển trả về bằng `0đ`, còn nếu **Đổi ý + gọi shipper GHN** thì hệ thống gọi ước tính trước cước GHN ngay lúc tạo/sửa phiếu để hiển thị sẵn mức phí dự kiến (trường hợp GHN tạm gián đoạn mới giữ trống để tính khi duyệt); khi sửa phiếu, khách cũng có thể giữ/xóa lẻ từng ảnh cũ kết hợp thêm ảnh mới mà không cần tải lại toàn bộ bộ ảnh cũ.
 - **Địa chỉ & người bàn giao lấy hàng:** Khách hàng có thể chọn địa chỉ lấy hàng từ sổ địa chỉ cá nhân (đã tách sẵn Tỉnh/Thành phố và Phường/Xã) hoặc giữ mặc định theo địa chỉ nhận hàng của đơn hàng gốc, đồng thời có thể cập nhật tên và số điện thoại người bàn giao. Thông tin này được lưu cố định trên phiếu tại thời điểm tạo/sửa (trước khi duyệt) để không bị sai lệch nếu khách thay đổi sổ địa chỉ về sau.
 
 ### BƯỚC 2: Cửa hàng thẩm định và phê duyệt yêu cầu
@@ -257,7 +259,7 @@ Quy trình chuẩn gồm 6 bước thực hiện mạch lạc và chặt chẽ:
 - Nhân viên kiểm tra tính hợp lệ của lý do và hình ảnh đính kèm:
   - Nếu thông tin đầy đủ và hợp lệ: Duyệt chấp thuận tiếp nhận, điều phối chuyến lấy hàng và gửi thông báo hẹn lịch cho khách hàng.
     - **Tạo đơn thu gom chiều về qua GHN (Mặc định):** Ngay khi duyệt, hệ thống tự động gọi dịch vụ **Giao Hàng Nhanh (GHN)** để tạo đơn thu gom chiều về (lấy hàng từ địa chỉ khách hàng trên phiếu về kho cửa hàng, không thu tiền hộ COD), lưu lại **đơn vị vận chuyển** và **mã vận đơn chiều hoàn** lên phiếu để gửi kèm thông báo cho khách hàng.
-    - **Cho phép bỏ qua GHN:** Trường hợp khách tự mang hàng đến trả trực tiếp tại cửa hàng (hoặc hai bên thống nhất không dùng dịch vụ thu gom GHN), nhân viên được phép chọn **bỏ qua tạo đơn GHN** khi duyệt; khi đó phiếu không tạo mã vận đơn chiều hoàn và phí vận chuyển trả về bằng **0 đồng**.
+    - **Cho phép bỏ qua GHN:** Trường hợp khách tự mang hàng đến trả trực tiếp tại cửa hàng (tích chọn tự mang ngay lúc tạo/sửa phiếu → không lưu địa chỉ/liên hệ lấy hàng, khi duyệt hệ thống tự bỏ qua tạo đơn GHN) hoặc nhân viên chủ động chọn **bỏ qua tạo đơn GHN** khi duyệt; khi đó phiếu không tạo mã vận đơn chiều hoàn và phí vận chuyển trả về bằng **0 đồng**.
     - **Ghi nhận phí vận chuyển chiều hoàn khi tạo đơn GHN:**
       - Nếu lý do trả hàng là **Đổi ý**: Ghi nhận mức cước do GHN trả về làm phí vận chuyển trả hàng dự kiến (nhân viên vẫn có thể điều chỉnh lại ở Bước 4 khi kiểm định thực tế, và chỉ khấu trừ sau khi khách xác nhận đồng ý phương án).
       - Nếu lý do là **Hàng lỗi** hoặc **Cửa hàng giao sai**: Cửa hàng chịu toàn bộ cước chiều về, phí vận chuyển trả hàng tính cho khách giữ bằng **0 đồng**.
@@ -296,8 +298,8 @@ Quy trình chuẩn gồm 6 bước thực hiện mạch lạc và chặt chẽ:
 - **Không đẩy lỗi chậm của shop sang khách:** Shop phải gửi yêu cầu bổ sung thông tin hoặc phương án trả một phần cho khách. Nếu shop chưa hỏi tài khoản, chưa gửi số tiền cần xác nhận hoặc đã nhận thông tin nhưng nhập lên hệ thống chậm, không được ghi là khách chậm cung cấp. Lưu thời điểm thông báo, khách phản hồi và đủ điều kiện thực hiện hoàn để kiểm tra việc chậm ở đâu. Cách hiểu đơn giản và ví dụ tại Mục 6C - Phần V.
 - **Hình thức hoàn trả (Đã chốt áp dụng thống nhất):**
    - Mọi giao dịch hoàn tiền (bao gồm cả đơn thanh toán khi nhận hàng COD và đơn thanh toán trực tuyến như VNPay) đều thực hiện **chuyển khoản ngân hàng ngoài hệ thống về tài khoản ngân hàng do khách hàng cung cấp và xác nhận**. Không tự thêm điều kiện tài khoản phải đứng cùng tên người đặt hàng khi nhóm chưa chốt điều kiện đó.
-   - Khi phiếu đủ điều kiện chờ hoàn tiền, hệ thống tự động tạo sẵn **mã VietQR** (điền sẵn ngân hàng, số tài khoản, đúng số tiền hoàn và mã phiếu) để kế toán quét chuyển khoản nhanh, hạn chế tối đa nhập sai thông tin.
-- **Quy định bảo mật thông tin thanh toán:** Cửa hàng chỉ thu thập các thông tin cơ bản phục vụ nhận tiền gồm: *Tên ngân hàng, Số tài khoản, Tên chủ tài khoản*. Cửa hàng **tuyệt đối không bao giờ hỏi** mật khẩu đăng nhập, mã xác thực OTP hay mã bảo mật thẻ của khách hàng.
+   - Khi phiếu đủ điều kiện chờ hoàn tiền, hệ thống tự động tạo sẵn **mã VietQR** (điền sẵn ngân hàng, số tài khoản, đúng số tiền hoàn và nội dung mặc định `shop FashionWeb gui tien hoan cho don hang <orderCode>`) để kế toán quét chuyển khoản nhanh, hạn chế tối đa nhập sai thông tin.
+- **Quy định bảo mật & bắt buộc thông tin thanh toán ngay từ Bước 1:** Khách hàng **bắt buộc nhập đủ 3 thông tin nhận tiền hoàn ngay khi tạo hoặc sửa phiếu trả hàng** gồm: *Tên ngân hàng, Số tài khoản, Tên chủ tài khoản* (hệ thống kiểm tra độ dài số tài khoản theo từng ngân hàng và chặn nhập nhầm số thẻ ATM 16–19 số). Khách chỉ được tự đổi lại STK ở các trạng thái **trước** `WAITING_REFUND`; khi phiếu đã xếp hàng chờ kế toán chuyển khoản (`WAITING_REFUND`) trở đi thì khóa không cho tự đổi (nếu cần đổi phải liên hệ CSKH). Cửa hàng **tuyệt đối không bao giờ hỏi** mật khẩu đăng nhập, mã xác thực OTP hay mã bảo mật thẻ của khách hàng.
 - **Lưu trữ bằng chứng hoàn tất (Bắt buộc):** Kế toán thực hiện chuyển khoản xong **bắt buộc phải tải lên tệp ảnh chụp màn hình giao dịch thành công** trực tiếp lên hệ thống (JPG, JPEG, PNG, WebP, tối đa 5 MB), kèm ghi chú (tùy chọn). **Không cho phép kế toán nhập tay mã giao dịch**; hệ thống tự động sinh mã giao dịch hoàn tiền duy nhất theo cấu trúc `REFUND-<YYYYMMDD>-<RETURN_CODE_SHORT>-<RAND6>` (ví dụ `REFUND-20261120-RT8A91B2C3-K4M9P2`) để ghi nhận thời gian, nhân viên phụ trách và phân biệt rõ với giao dịch thu tiền lúc mua hàng. Trạng thái chỉ được chuyển sang "Đã hoàn tiền" khi tiền đã thực sự được chuyển đi thành công và lưu đủ chứng từ.
 - **Đồng bộ trạng thái về đơn hàng gốc:** Ngay sau khi xác nhận hoàn tiền thành công, nếu tổng số lượng đã được hoàn tiền trên các phiếu của đơn hàng đã đạt **100% số lượng từng sản phẩm trong đơn gốc**, hệ thống tự động cập nhật đơn hàng gốc sang trạng thái **Đã trả hàng** và trạng thái thanh toán **Đã hoàn tiền**. Nếu khách chỉ trả và hoàn tiền một phần đơn hàng thì giữ nguyên trạng thái đơn hàng gốc.
 - **Lưu ý khi cửa hàng trễ hạn:** Nếu quá 2 ngày làm việc kể từ khi đủ điều kiện thực hiện hoàn ở bước này mà chưa hoàn tất chuyển tiền, hệ thống tự cảnh báo quá hạn. Nhân viên nhập lý do và ngày dự kiến chuyển tiền để hệ thống thông báo cho khách; không yêu cầu khách hàng phải làm lại thủ tục (chi tiết tại Mục 6 - Phần V).

@@ -51,11 +51,13 @@ class ReturnRequestControllerTest {
     // Payload JSON hợp lệ dùng chung cho kịch bản tạo yêu cầu trả hàng
     private static final String BODY = """
             {"orderId":10,"reason":"CHANGE_OF_MIND","reasonDetail":"Tôi không còn nhu cầu mua áo.",
+             "bankName":"Vietcombank","accountNumber":"0123456789","accountHolderName":"NGUYEN VAN A",
              "items":[{"orderItemId":101,"quantity":1}]}
             """;
     // Payload JSON hợp lệ dùng chung cho kịch bản cập nhật yêu cầu trả hàng
     private static final String UPDATE_BODY = """
             {"reason":"CHANGE_OF_MIND","reasonDetail":"Cập nhật mô tả trả hàng.",
+             "bankName":"Vietcombank","accountNumber":"0123456789","accountHolderName":"NGUYEN VAN A",
              "items":[{"orderItemId":101,"quantity":2}]}
             """;
     // Payload JSON hợp lệ dùng để khách hàng cung cấp thông tin tài khoản nhận tiền hoàn
@@ -473,6 +475,7 @@ class ReturnRequestControllerTest {
 
         String validPickupBody = """
                 {"orderId":10,"reason":"CHANGE_OF_MIND","reasonDetail":"Không vừa size.",
+                 "bankName":"Vietcombank","accountNumber":"0123456789","accountHolderName":"NGUYEN VAN A",
                  "pickupAddressId":55,"pickupContactName":"Nguyễn Văn A","pickupPhone":"0901234567",
                  "items":[{"orderItemId":101,"quantity":1}]}
                 """;
@@ -481,6 +484,16 @@ class ReturnRequestControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.pickupProvinceName").value("Hồ Chí Minh"))
                 .andExpect(jsonPath("$.data.pickupWardName").value("Phường Hạnh Thông"));
+
+        // Thiếu thông tin ngân hàng khi tạo/cập nhật phiếu đều bị chặn 400 Bad Request
+        mvc.perform(post("/returns").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(BODY.replace("\"accountNumber\":\"0123456789\",", "")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/returns/5").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(UPDATE_BODY.replace("\"bankName\":\"Vietcombank\",", "")))
+                .andExpect(status().isBadRequest());
 
         // Khách không được tự gán mã vận đơn chiều hoàn hoặc nhập text địa chỉ trực tiếp
         mvc.perform(post("/returns").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER")))

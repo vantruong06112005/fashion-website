@@ -1,6 +1,7 @@
 package iuh.fit.fashionwebsite.service.checkout;
 
 import iuh.fit.fashionwebsite.dto.request.checkout.OrderCreationRequest;
+import iuh.fit.fashionwebsite.dto.response.checkout.OrderItemResponse;
 import iuh.fit.fashionwebsite.dto.response.checkout.OrderResponse;
 import iuh.fit.fashionwebsite.dto.response.checkout.OrderStatisticsResponse;
 import iuh.fit.fashionwebsite.dto.response.ProductOfferResponse;
@@ -21,6 +22,7 @@ import iuh.fit.fashionwebsite.mapper.OrderMapper;
 import iuh.fit.fashionwebsite.repository.*;
 import iuh.fit.fashionwebsite.service.cart.CartService;
 import iuh.fit.fashionwebsite.service.product.ProductPricingService;
+import iuh.fit.fashionwebsite.service.returns.ReturnRefundCalculator;
 import iuh.fit.fashionwebsite.service.shipping.GhnOrderCodeGenerator;
 import iuh.fit.fashionwebsite.service.shipping.GhnService;
 import iuh.fit.fashionwebsite.service.user.UserService;
@@ -39,6 +41,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 
 import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -72,6 +77,9 @@ public class OrderService {
     private final VNPayService vnPayService;
     private final CartService cartService;
     private final VoucherService voucherService;
+    private final ReturnRequestItemRepository returnRequestItemRepository;
+    private final ReturnRefundCalculator returnRefundCalculator;
+    private final Clock returnRequestClock;
 
     private static final int ORDER_PAGE_SIZE = 10;
 
@@ -299,6 +307,78 @@ public class OrderService {
         return orderRepository.findByUserIdOrderByCreatedAtDesc(user.getId()).stream()
                 .map(orderMapper::toOrderResponse)
                 .toList();
+    }
+
+    /**
+     * Lấy chi tiết 1 đơn hàng thuộc về chính khách hàng đang đăng nhập, kèm hạn 7 ngày trả hàng
+     * và số lượng đã trả / còn lại có thể trả của từng món.
+     */
+    @Transactional(readOnly = true)
+    public OrderResponse getMyOrderById(Long id) {
+        User user = userService.getCurrentUserEntity();
+        Order order = orderRepository.findOwnedOrderForReturn(id, user.getId())
+                .orElseThrow(OrderNotFoundException::new);
+        OrderResponse response = orderMapper.toOrderResponse(order);
+        enrichReturnEligibility(order, response);
+        return response;
+    }
+
+    private void enrichReturnEligibility(Order order, OrderResponse response) {
+        if (order == null || response == null) {
+            return;
+        }
+        LocalDateTime deliveredAt = order.getDeliveredAt();
+        response.setReturnDeadlineAt(deliveredAt == null ? null : deliveredAt.plusDays(7));
+
+        boolean withinWindow = false;
+        if (order.getOrderStatus() == OrderStatus.DELIVERED && deliveredAt != null) {
+            Instant deliveredInstant = deliveredAt.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
+            Instant now = returnRequestClock.instant();
+            withinWindow = !deliveredInstant.isAfter(now)
+                    && !now.isAfter(deliveredInstant.plus(Duration.ofDays(7)));
+        }
+
+        List<ReturnRequestItem> allReturnItems =
+                returnRequestItemRepository.findAllByOrderIdWithReturnRequest(order.getId());
+        Map<Long, List<ReturnRequestItem>> historyByOrderItemId = new HashMap<>();
+        for (ReturnRequestItem item : allReturnItems) {
+            if (item.getOrderItem() != null && item.getOrderItem().getId() != null) {
+                historyByOrderItemId
+                        .computeIfAbsent(item.getOrderItem().getId(), ignored -> new ArrayList<>())
+                        .add(item);
+            }
+        }
+
+        Map<Long, OrderItem> orderItemById = new HashMap<>();
+        if (order.getOrderItems() != null) {
+            for (OrderItem orderItem : order.getOrderItems()) {
+                if (orderItem.getId() != null) {
+                    orderItemById.put(orderItem.getId(), orderItem);
+                }
+            }
+        }
+
+        boolean hasRemainingItem = false;
+        if (response.getOrderItems() != null) {
+            for (OrderItemResponse itemResponse : response.getOrderItems()) {
+                OrderItem orderItem = orderItemById.get(itemResponse.getId());
+                if (orderItem == null || orderItem.getQuantity() == null || orderItem.getQuantity() < 1) {
+                    itemResponse.setReturnedQuantity(0);
+                    itemResponse.setRemainingReturnableQuantity(0);
+                    continue;
+                }
+                List<ReturnRequestItem> history = historyByOrderItemId.getOrDefault(orderItem.getId(), List.of());
+                long used = returnRefundCalculator.calculateUsedQuantity(orderItem, history, null);
+                int returnedQty = (int) Math.min(orderItem.getQuantity(), Math.max(0L, used));
+                int remainingQty = Math.max(0, orderItem.getQuantity() - returnedQty);
+                itemResponse.setReturnedQuantity(returnedQty);
+                itemResponse.setRemainingReturnableQuantity(remainingQty);
+                if (remainingQty > 0) {
+                    hasRemainingItem = true;
+                }
+            }
+        }
+        response.setReturnEligible(withinWindow && hasRemainingItem);
     }
 
     @Transactional(readOnly = true)
