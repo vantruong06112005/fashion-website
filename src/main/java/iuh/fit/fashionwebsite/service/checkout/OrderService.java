@@ -77,6 +77,7 @@ public class OrderService {
     private final VNPayService vnPayService;
     private final CartService cartService;
     private final VoucherService voucherService;
+    private final VoucherUsageRepository voucherUsageRepository;
     private final ReturnRequestItemRepository returnRequestItemRepository;
     private final ReturnRefundCalculator returnRefundCalculator;
     private final Clock returnRequestClock;
@@ -298,14 +299,14 @@ public class OrderService {
         return orderRepository.findAll(
                         specification,
                         PageRequest.of(page, ORDER_PAGE_SIZE, Sort.by(Sort.Direction.DESC, "createdAt")))
-                .map(orderMapper::toOrderResponse);
+                .map(this::toEnrichedOrderResponse);
     }
 
     @Transactional(readOnly = true)
     public List<OrderResponse> getMyOrders() {
         User user = userService.getCurrentUserEntity();
         return orderRepository.findByUserIdOrderByCreatedAtDesc(user.getId()).stream()
-                .map(orderMapper::toOrderResponse)
+                .map(this::toEnrichedOrderResponse)
                 .toList();
     }
 
@@ -318,9 +319,40 @@ public class OrderService {
         User user = userService.getCurrentUserEntity();
         Order order = orderRepository.findOwnedOrderForReturn(id, user.getId())
                 .orElseThrow(OrderNotFoundException::new);
-        OrderResponse response = orderMapper.toOrderResponse(order);
+        OrderResponse response = toEnrichedOrderResponse(order);
         enrichReturnEligibility(order, response);
         return response;
+    }
+
+    private OrderResponse toEnrichedOrderResponse(Order order) {
+        OrderResponse response = orderMapper.toOrderResponse(order);
+        enrichDiscountInfo(order, response);
+        return response;
+    }
+
+    private void enrichDiscountInfo(Order order, OrderResponse response) {
+        if (order == null || response == null) {
+            return;
+        }
+        if (response.getDiscountType() != null && !response.getDiscountType().isBlank()) {
+            return;
+        }
+        BigDecimal disc = order.getDiscountAmount();
+        if (disc == null || disc.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        if (order.getId() != null) {
+            List<VoucherUsage> usages = voucherUsageRepository.findByOrderId(order.getId());
+            if (usages != null && !usages.isEmpty()) {
+                Voucher v = usages.get(0).getVoucher();
+                response.setDiscountType("VOUCHER");
+                if (v != null && v.getCode() != null) {
+                    response.setDiscountCode(v.getCode());
+                }
+                return;
+            }
+        }
+        response.setDiscountType("OFFER");
     }
 
     private void enrichReturnEligibility(Order order, OrderResponse response) {
@@ -383,7 +415,7 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public OrderResponse getOrderById(Long id) {
-        return orderMapper.toOrderResponse(orderRepository.findById(id).orElseThrow(OrderNotFoundException::new));
+        return toEnrichedOrderResponse(orderRepository.findById(id).orElseThrow(OrderNotFoundException::new));
     }
 
     public void deleteOrder(Long id) {
@@ -465,6 +497,18 @@ public class OrderService {
                 && voucherDiscount.compareTo(BigDecimal.ZERO) > 0;
         BigDecimal discountAmount = useVoucher ? voucherDiscount : offerDiscount;
 
+        String resolvedDiscountType = null;
+        String resolvedDiscountCode = null;
+        if (useVoucher) {
+            resolvedDiscountType = "VOUCHER";
+            resolvedDiscountCode = request.getVoucherCode().trim().toUpperCase();
+        } else if (offerDiscount.compareTo(BigDecimal.ZERO) > 0 && request.getSpecialOfferId() != null) {
+            resolvedDiscountType = "OFFER";
+            resolvedDiscountCode = specialOfferRepository.findById(request.getSpecialOfferId())
+                    .map(SpecialOffer::getTitle)
+                    .orElse(null);
+        }
+
         BigDecimal productDiscountAmount =
                 originalSubtotal.subtract(subtotal).max(BigDecimal.ZERO);
 
@@ -508,6 +552,8 @@ public class OrderService {
         // Create a new order entity and set its properties
         Order order = Order.builder()
                 .discountAmount(discountAmount)
+                .discountType(resolvedDiscountType)
+                .discountCode(resolvedDiscountCode)
                 .orderCode(orderCode)
                 .notes(request.getNotes())
                 .orderStatus(isCod ? OrderStatus.PROCESSING : OrderStatus.PENDING_PAYMENT)
@@ -579,7 +625,7 @@ public class OrderService {
             voucherService.applyVoucherForOrder(request.getVoucherCode().trim(), user, savedOrder, subtotal, isCod);
         }
 
-        OrderResponse response = orderMapper.toOrderResponse(savedOrder);
+        OrderResponse response = toEnrichedOrderResponse(savedOrder);
         response.setPaymentUrl(paymentTransaction.getPayUrl());
         return response;
     }
