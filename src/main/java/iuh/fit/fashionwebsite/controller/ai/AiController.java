@@ -20,12 +20,15 @@ public class AiController {
 
     private final AiAdvisorService aiAdvisorService;
 
-    // Endpoint trả về toàn bộ JSON một lần (URL: POST /api/v1/ai/advise)
+    /**
+     * Endpoint tư vấn thời trang bằng AI (POST /api/v1/ai/advise).
+     * Trả về {@link AiAdviseResponse} gồm:
+     * - `answer`: lời tư vấn đã làm sạch mã kỹ thuật
+     * - `suggestedProducts`: danh sách thẻ sản phẩm (hình ảnh, giá, màu/size, ID) được AI nhắc tới
+     */
     @PostMapping("/advise")
     public AiAdviseResponse advise(@Valid @RequestBody AiAdviseRequest request) {
         Long userId = AppUtil.getIdCurrentUser();
-        return AiAdviseResponse.builder()
-                .answer(aiAdvisorService.advise(request.getQuestion(), userId))
-                .build();
+        return aiAdvisorService.adviseWithProducts(request.getQuestion(), userId);
     }
 }

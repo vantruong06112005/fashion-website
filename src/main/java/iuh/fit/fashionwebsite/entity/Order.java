@@ -65,6 +65,12 @@ public class Order extends BaseEntity {
     @Column(name = "discount_amount", columnDefinition = "DECIMAL default 0")
     private BigDecimal discountAmount;
 
+    @Column(name = "discount_type", length = 30)
+    private String discountType;
+
+    @Column(name = "discount_code", length = 255)
+    private String discountCode;
+
     @Column(name = "total_amount", nullable = false)
     private BigDecimal totalAmount;
 
