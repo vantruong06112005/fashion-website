@@ -24,6 +24,8 @@ public class OrderResponse {
     private BigDecimal subtotal;
     private BigDecimal shippingFee;
     private BigDecimal discountAmount;
+    private String discountType;
+    private String discountCode;
     private BigDecimal totalAmount;
     private OrderStatus orderStatus;
     private LocalDateTime deliveredAt;
