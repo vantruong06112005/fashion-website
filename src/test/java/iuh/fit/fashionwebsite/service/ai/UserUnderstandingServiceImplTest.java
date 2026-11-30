@@ -1,6 +1,10 @@
 package iuh.fit.fashionwebsite.service.ai;
 
+import iuh.fit.fashionwebsite.dto.internal.ProductVectorCacheItem;
+import iuh.fit.fashionwebsite.dto.internal.ProductVectorCatalogCache;
+import iuh.fit.fashionwebsite.dto.internal.UserAiProfileCache;
 import iuh.fit.fashionwebsite.dto.response.ProductResponse;
+import iuh.fit.fashionwebsite.dto.response.ai.ProductAiMetadataResponse;
 import iuh.fit.fashionwebsite.dto.response.ai.RecommendedProductAiResponse;
 import iuh.fit.fashionwebsite.dto.response.ai.UserAiProfileResponse;
 import iuh.fit.fashionwebsite.dto.response.review.ProductScoreResponse;
@@ -27,8 +31,11 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
@@ -37,6 +44,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -62,12 +70,18 @@ class UserUnderstandingServiceImplTest {
     private ProductAiMetadataRepository productAiMetadataRepository;
     @Mock
     private EmbeddingModel embeddingModel;
+    @Mock
+    private RedisTemplate<String, Object> redisTemplate;
+    @Mock
+    private ValueOperations<String, Object> valueOperations;
 
     @InjectMocks
     private UserUnderstandingServiceImpl userUnderstandingService;
 
     private User user;
     private float[] userVec;
+    private float[] closeVec;
+    private float[] farVec;
     private Product productClose;
     private Product productFar;
     private ProductAiMetadata metaClose;
@@ -82,8 +96,8 @@ class UserUnderstandingServiceImplTest {
                 .build();
 
         userVec = new float[]{1.0f, 0.0f, 0.0f};
-        float[] closeVec = new float[]{0.9f, 0.1f, 0.0f};
-        float[] farVec = new float[]{0.0f, 1.0f, 0.0f};
+        closeVec = new float[]{0.9f, 0.1f, 0.0f};
+        farVec = new float[]{0.0f, 1.0f, 0.0f};
 
         Category category = Category.builder().id(10L).name("Áo thun").build();
 
@@ -121,7 +135,7 @@ class UserUnderstandingServiceImplTest {
     }
 
     @Test
-    void recommendPersonalizedProducts_usesExistingProfileWithoutLockOrSave_whenFresh() {
+    void recommendPersonalizedProducts_usesExistingProfileWithoutLockOrSave_whenFreshAndCacheMiss() {
         UserAiProfile freshProfile = UserAiProfile.builder()
                 .id(10L)
                 .user(user)
@@ -130,8 +144,13 @@ class UserUnderstandingServiceImplTest {
                 .lastCalculatedAt(LocalDateTime.now())
                 .build();
 
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get("ai:user:profile:1")).thenReturn(null);
+        when(valueOperations.get("ai:products:vectors")).thenReturn(null);
         when(userAiProfileRepository.findByUserId(1L)).thenReturn(Optional.of(freshProfile));
         when(productAiMetadataRepository.findAllActiveWithEmbedding()).thenReturn(List.of(metaFar, metaClose));
+        when(productRepository.findById(101L)).thenReturn(Optional.of(productClose));
+        when(productRepository.findById(102L)).thenReturn(Optional.of(productFar));
         when(productMapper.toResponse(any(Product.class))).thenReturn(ProductResponse.builder()
                 .productImages(Collections.emptyList())
                 .variants(Collections.emptyList())
@@ -144,6 +163,72 @@ class UserUnderstandingServiceImplTest {
         assertEquals(102L, recommendations.get(1).getProductId());
         verify(userAiProfileRepository, never()).findByUserIdForUpdate(any());
         verify(userAiProfileRepository, never()).save(any());
+        verify(valueOperations).set(eq("ai:user:profile:1"), any(UserAiProfileCache.class), any(Duration.class));
+        verify(valueOperations).set(eq("ai:products:vectors"), any(ProductVectorCatalogCache.class), any(Duration.class));
+    }
+
+    @Test
+    void recommendPersonalizedProducts_readsDirectlyFromRedisWithoutAiTablesQueries_whenCacheHit() {
+        UserAiProfileCache cachedUser = UserAiProfileCache.builder()
+                .userId(1L)
+                .personaText("Persona cached")
+                .embeddingVector(VectorUtils.toJson(userVec))
+                .lastCalculatedAt(LocalDateTime.now())
+                .build();
+
+        ProductVectorCatalogCache cachedCatalog = ProductVectorCatalogCache.builder()
+                .items(List.of(
+                        ProductVectorCacheItem.builder()
+                                .productId(102L)
+                                .detectedStyle("Streetwear")
+                                .embeddingVector(VectorUtils.toJson(farVec))
+                                .build(),
+                        ProductVectorCacheItem.builder()
+                                .productId(101L)
+                                .detectedStyle("Minimalist")
+                                .embeddingVector(VectorUtils.toJson(closeVec))
+                                .build()
+                ))
+                .build();
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get("ai:user:profile:1")).thenReturn(cachedUser);
+        when(valueOperations.get("ai:products:vectors")).thenReturn(cachedCatalog);
+        when(productRepository.findById(101L)).thenReturn(Optional.of(productClose));
+        when(productMapper.toResponse(productClose)).thenReturn(ProductResponse.builder()
+                .productImages(Collections.emptyList())
+                .variants(Collections.emptyList())
+                .build());
+
+        List<RecommendedProductAiResponse> recommendations = userUnderstandingService.recommendPersonalizedProducts(1L, 1);
+
+        assertEquals(1, recommendations.size());
+        assertEquals(101L, recommendations.get(0).getProductId());
+        verifyNoInteractions(userAiProfileRepository);
+        verifyNoInteractions(productAiMetadataRepository);
+        verify(productRepository).findById(101L);
+        verify(productRepository, never()).findById(102L);
+    }
+
+    @Test
+    void getProfile_returnsFromRedisCache_whenCacheHit() {
+        UserAiProfileCache cachedUser = UserAiProfileCache.builder()
+                .userId(1L)
+                .personaText("Persona cached")
+                .topStyles("Minimalist (100%)")
+                .embeddingVector(VectorUtils.toJson(userVec))
+                .lastCalculatedAt(LocalDateTime.now())
+                .build();
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get("ai:user:profile:1")).thenReturn(cachedUser);
+
+        UserAiProfileResponse response = userUnderstandingService.getProfile(1L);
+
+        assertEquals(1L, response.getUserId());
+        assertEquals("Persona cached", response.getPersonaText());
+        assertTrue(response.isHasEmbedding());
+        verifyNoInteractions(userAiProfileRepository);
     }
 
     @Test
@@ -167,6 +252,7 @@ class UserUnderstandingServiceImplTest {
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
         when(userBehaviorService.topProducts(1L, 10)).thenReturn(List.of(new ProductScoreResponse(101L, 5.0)));
         when(productRepository.findById(101L)).thenReturn(Optional.of(productClose));
+        when(productRepository.findById(102L)).thenReturn(Optional.of(productFar));
         when(productAiMetadataRepository.findByProductId(101L)).thenReturn(Optional.of(metaClose));
         when(userBehaviorRepository.findByUserIdAndVariantIdIsNotNull(1L)).thenReturn(Collections.emptyList());
         when(cartRepository.findByUserId(1L)).thenReturn(Optional.empty());
@@ -187,7 +273,7 @@ class UserUnderstandingServiceImplTest {
     }
 
     @Test
-    void updateUserEmbedding_usesPessimisticLockAndSavesJsonVector() {
+    void updateUserEmbedding_usesPessimisticLockAndUpdatesRedisCache() {
         UserAiProfile existingProfile = UserAiProfile.builder()
                 .id(10L)
                 .user(user)
@@ -201,6 +287,7 @@ class UserUnderstandingServiceImplTest {
                 .lastCalculatedAt(LocalDateTime.now())
                 .build();
 
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(userAiProfileRepository.findByUserIdForUpdate(1L)).thenReturn(Optional.of(existingProfile));
         when(embeddingModel.embed(anyString())).thenReturn(userVec);
         when(userAiProfileRepository.save(any(UserAiProfile.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -211,5 +298,19 @@ class UserUnderstandingServiceImplTest {
         assertEquals(VectorUtils.toJson(userVec), existingProfile.getEmbeddingVector());
         verify(userAiProfileRepository).findByUserIdForUpdate(1L);
         verify(userAiProfileRepository).save(existingProfile);
+        verify(valueOperations).set(eq("ai:user:profile:1"), any(UserAiProfileCache.class), any(Duration.class));
+    }
+
+    @Test
+    void syncProductEmbedding_evictsProductVectorsCacheAfterSave() {
+        when(productRepository.findById(101L)).thenReturn(Optional.of(productClose));
+        when(productAiMetadataRepository.findByProductId(101L)).thenReturn(Optional.of(metaClose));
+        when(embeddingModel.embed(anyString())).thenReturn(closeVec);
+        when(productAiMetadataRepository.save(any(ProductAiMetadata.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductAiMetadataResponse response = userUnderstandingService.syncProductEmbedding(101L);
+
+        assertTrue(response.isHasEmbedding());
+        verify(redisTemplate).delete("ai:products:vectors");
     }
 }
