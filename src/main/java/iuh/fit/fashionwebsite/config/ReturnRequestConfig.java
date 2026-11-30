@@ -1,8 +1,8 @@
 package iuh.fit.fashionwebsite.config;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -89,9 +89,13 @@ public class ReturnRequestConfig {
      * @return {@link ApplicationRunner} thực thi chuyển dữ liệu và dọn schema legacy an toàn.
      */
     @Bean
-    @ConditionalOnBean(DataSource.class)
-    public ApplicationRunner returnRequestLegacySchemaCleanupRunner(DataSource dataSource) {
-        return args -> migrateLegacyFlatColumnsToNormalizedTables(dataSource);
+    public ApplicationRunner returnRequestLegacySchemaCleanupRunner(ObjectProvider<DataSource> dataSourceProvider) {
+        return args -> {
+            DataSource dataSource = dataSourceProvider.getIfAvailable();
+            if (dataSource != null) {
+                migrateLegacyFlatColumnsToNormalizedTables(dataSource);
+            }
+        };
     }
 
     /**
@@ -206,7 +210,9 @@ public class ReturnRequestConfig {
             return;
         }
         String insertCols = "return_request_id, " + String.join(", ", presentCols) + ", created_at, updated_at";
-        String selectCols = "r.id, " + presentCols.stream().map(c -> "r." + c).collect(Collectors.joining(", "))
+        String selectCols = "r.id, " + presentCols.stream()
+                .map(c -> "is_overdue".equals(c) ? "COALESCE(r.is_overdue, false)" : "r." + c)
+                .collect(Collectors.joining(", "))
                 + ", r.created_at, r.updated_at";
         String nonNullFilter = onlyIfNonNull
                 ? " AND (" + presentCols.stream().map(c -> "r." + c + " IS NOT NULL").collect(Collectors.joining(" OR ")) + ")"

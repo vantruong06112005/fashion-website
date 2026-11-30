@@ -1,5 +1,8 @@
 package iuh.fit.fashionwebsite.service.ai.impl;
 
+import iuh.fit.fashionwebsite.dto.internal.ProductVectorCacheItem;
+import iuh.fit.fashionwebsite.dto.internal.ProductVectorCatalogCache;
+import iuh.fit.fashionwebsite.dto.internal.UserAiProfileCache;
 import iuh.fit.fashionwebsite.dto.response.review.ProductScoreResponse;
 import iuh.fit.fashionwebsite.dto.response.ProductResponse;
 import iuh.fit.fashionwebsite.dto.response.ai.ProductAiMetadataResponse;
@@ -17,6 +20,7 @@ import iuh.fit.fashionwebsite.util.VectorUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,12 +58,19 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
     private final UserAiProfileRepository userAiProfileRepository;
     private final ProductAiMetadataRepository productAiMetadataRepository;
     private final EmbeddingModel embeddingModel;
+    private final RedisTemplate<String, Object> redisTemplate;
 
     // Bộ định dạng tiền tệ chuẩn Việt Nam (ví dụ: 350.000)
     private static final NumberFormat CURRENCY_FORMAT = NumberFormat.getInstance(Locale.forLanguageTag("vi-VN"));
 
     // Chu kỳ tối thiểu giữa 2 lần tự động làm mới hồ sơ & vector khi gợi ý sản phẩm
     private static final Duration PROFILE_REFRESH_INTERVAL = Duration.ofMinutes(5);
+
+    // Cấu hình Redis Cache-Aside cho Tầng 3 (giữ MariaDB làm nguồn lưu trữ gốc)
+    private static final String USER_PROFILE_CACHE_PREFIX = "ai:user:profile:";
+    private static final String PRODUCT_VECTORS_CACHE_KEY = "ai:products:vectors";
+    private static final Duration USER_PROFILE_CACHE_TTL = Duration.ofMinutes(15);
+    private static final Duration PRODUCT_VECTORS_CACHE_TTL = Duration.ofHours(6);
 
     // =========================================================================
     // NHÁNH 1: XÂY DỰNG HỒ SƠ NGÔN NGỮ TỰ NHIÊN (NATURAL LANGUAGE PERSONA)
@@ -154,6 +165,7 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
         profile.setLastCalculatedAt(LocalDateTime.now());
 
         UserAiProfile saved = userAiProfileRepository.save(profile);
+        writeUserProfileCache(saved);
         log.info("Đã cập nhật hồ sơ Persona cho user ID={}", userId);
         return toProfileResponse(saved);
     }
@@ -184,8 +196,14 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
     @Override
     @Transactional
     public UserAiProfileResponse getProfile(Long userId) {
+        Optional<UserAiProfileCache> cached = readUserProfileCache(userId);
+        if (cached.isPresent()) {
+            return toProfileResponse(cached.get());
+        }
+
         Optional<UserAiProfile> existing = userAiProfileRepository.findByUserId(userId);
         if (existing.isPresent()) {
+            writeUserProfileCache(existing.get());
             return toProfileResponse(existing.get());
         }
         return buildOrUpdatePersona(userId);
@@ -227,6 +245,7 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
         meta.setLastSyncedAt(LocalDateTime.now());
 
         ProductAiMetadata saved = productAiMetadataRepository.save(meta);
+        evictProductVectorCatalogCache();
         return toMetadataResponse(saved);
     }
 
@@ -288,17 +307,15 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
         profile.setEmbeddingVector(VectorUtils.toJson(userVector));
 
         UserAiProfile saved = userAiProfileRepository.save(profile);
+        writeUserProfileCache(saved);
         return toProfileResponse(saved);
     }
 
     /**
      * - Chức năng: Gợi ý danh sách sản phẩm cá nhân hóa hợp gu nhất cho khách hàng bằng độ tương đồng Cosine.
-     * - Ý tưởng logic cốt lõi: Chỉ làm mới Persona và User Vector khi hồ sơ chưa có vector hoặc đã quá hạn 5 phút
-     *   để tránh xung đột ghi đồng thời và tăng tốc độ phản hồi. Sau đó thực hiện:
-     *   + Bước 1: Lấy danh sách toàn bộ sản phẩm đang mở bán đã có Product Vector (tự động đồng bộ kho nếu chưa có).
-     *   + Bước 2: Duyệt qua từng sản phẩm, tính điểm `VectorUtils.cosineSimilarity(userVector, productVector)`
-     *     và quy đổi ra tỷ lệ phần trăm hợp gu (`matchPercentage`).
-     *   + Bước 3: Sắp xếp danh sách giảm dần theo điểm tương đồng và cắt lấy Top `limit` sản phẩm cao điểm nhất.
+     * - Ý tưởng logic cốt lõi: Ưu tiên đọc User Vector và tập Product Vector từ Redis Cache (Cache-Aside) để giảm tải
+     *   cho MariaDB; chỉ làm mới Persona/Vector khi hồ sơ chưa có hoặc đã cũ hơn 5 phút. Sau đó tính Cosine trên RAM
+     *   và chỉ tải chi tiết thực thể `Product` cho đúng Top `limit` sản phẩm đứng đầu.
      *
      * @param userId ID của khách hàng cần gợi ý sản phẩm.
      * @param limit  Số lượng sản phẩm muốn lấy (được chuẩn hóa an toàn trong đoạn [1, 50]).
@@ -309,33 +326,12 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
     public List<RecommendedProductAiResponse> recommendPersonalizedProducts(Long userId, int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 50));
 
-        // Chỉ tính lại Persona và User Vector khi chưa có hoặc đã cũ quá 5 phút
-        Optional<UserAiProfile> existingOpt = userAiProfileRepository.findByUserId(userId);
-        boolean refreshed = existingOpt.isEmpty() || needsProfileRefresh(existingOpt.get());
-        if (refreshed) {
-            buildOrUpdatePersona(userId);
-            updateUserEmbedding(userId);
-        }
+        float[] userVector = resolveUserVector(userId);
+        List<ProductVectorCacheItem> vectorItems = loadActiveProductVectors();
 
-        UserAiProfile profile = refreshed
-                ? userAiProfileRepository.findByUserId(userId)
-                        .filter(existing -> existing.getEmbeddingVector() != null && !existing.getEmbeddingVector().isBlank())
-                        .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND))
-                : existingOpt.get();
-        float[] userVector = VectorUtils.fromJson(profile.getEmbeddingVector());
-
-        // Lấy danh sách các sản phẩm đang bán đã có Vector
-        List<ProductAiMetadata> productMetaList = productAiMetadataRepository.findAllActiveWithEmbedding();
-        if (productMetaList.isEmpty()) {
-            syncAllProductsEmbedding();
-            productMetaList = productAiMetadataRepository.findAllActiveWithEmbedding();
-        }
-
-        // Tính điểm tương đồng Cosine cho từng sản phẩm
-        List<RecommendedProductAiResponse> results = new ArrayList<>();
-
-        for (ProductAiMetadata meta : productMetaList) {
-            float[] productVector = VectorUtils.fromJson(meta.getEmbeddingVector());
+        List<ProductSimilarityCandidate> candidates = new ArrayList<>();
+        for (ProductVectorCacheItem item : vectorItems) {
+            float[] productVector = VectorUtils.fromJson(item.getEmbeddingVector());
             if (productVector.length != userVector.length || productVector.length == 0) {
                 continue;
             }
@@ -344,7 +340,31 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
             double roundedScore = Math.round(similarity * 1000.0) / 1000.0;
             double matchPercent = Math.max(0.0, Math.min(100.0, similarity * 100.0));
 
-            Product product = meta.getProduct();
+            candidates.add(new ProductSimilarityCandidate(
+                    item,
+                    roundedScore,
+                    String.format(Locale.US, "%.1f%%", matchPercent)
+            ));
+        }
+
+        // Sắp xếp giảm dần theo điểm tương đồng, sau đó chỉ nạp chi tiết Product cho Top N sản phẩm
+        candidates.sort((a, b) -> Double.compare(b.similarityScore(), a.similarityScore()));
+
+        List<RecommendedProductAiResponse> results = new ArrayList<>(safeLimit);
+        for (ProductSimilarityCandidate candidate : candidates) {
+            if (results.size() >= safeLimit) {
+                break;
+            }
+
+            Optional<Product> productOpt = productRepository.findById(candidate.item().getProductId());
+            if (productOpt.isEmpty()) {
+                continue;
+            }
+            Product product = productOpt.get();
+            if (!Boolean.TRUE.equals(product.getIsActive()) || product.getDeletedAt() != null) {
+                continue;
+            }
+
             ProductResponse productResponse = productMapper.toResponse(product);
             results.add(RecommendedProductAiResponse.builder()
                     .productId(product.getId())
@@ -354,17 +374,10 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
                     .categoryName(product.getCategory() != null ? product.getCategory().getName() : null)
                     .productImages(productResponse.getProductImages())
                     .variants(productResponse.getVariants())
-                    .detectedStyle(meta.getDetectedStyle())
-                    .similarityScore(roundedScore)
-                    .matchPercentage(String.format(Locale.US, "%.1f%%", matchPercent))
+                    .detectedStyle(candidate.item().getDetectedStyle())
+                    .similarityScore(candidate.similarityScore())
+                    .matchPercentage(candidate.matchPercentage())
                     .build());
-        }
-
-        // Sắp xếp giảm dần theo điểm tương đồng và lấy Top N sản phẩm
-        results.sort((a, b) -> Double.compare(b.getSimilarityScore(), a.getSimilarityScore()));
-
-        if (results.size() > safeLimit) {
-            return results.subList(0, safeLimit);
         }
         return results;
     }
@@ -373,21 +386,155 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
     // CÁC PHƯƠNG THỨC HỖ TRỢ NỘI BỘ (PRIVATE HELPER METHODS)
     // =========================================================================
 
+    private float[] resolveUserVector(Long userId) {
+        Optional<UserAiProfileCache> cachedOpt = readUserProfileCache(userId);
+        if (cachedOpt.isPresent()
+                && !needsProfileRefresh(cachedOpt.get().getEmbeddingVector(), cachedOpt.get().getLastCalculatedAt())) {
+            return VectorUtils.fromJson(cachedOpt.get().getEmbeddingVector());
+        }
+
+        Optional<UserAiProfile> existingOpt = userAiProfileRepository.findByUserId(userId);
+        if (existingOpt.isPresent()
+                && !needsProfileRefresh(existingOpt.get().getEmbeddingVector(), existingOpt.get().getLastCalculatedAt())) {
+            writeUserProfileCache(existingOpt.get());
+            return VectorUtils.fromJson(existingOpt.get().getEmbeddingVector());
+        }
+
+        buildOrUpdatePersona(userId);
+        updateUserEmbedding(userId);
+
+        UserAiProfile refreshedProfile = userAiProfileRepository.findByUserId(userId)
+                .filter(existing -> existing.getEmbeddingVector() != null && !existing.getEmbeddingVector().isBlank())
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        return VectorUtils.fromJson(refreshedProfile.getEmbeddingVector());
+    }
+
+    private List<ProductVectorCacheItem> loadActiveProductVectors() {
+        List<ProductVectorCacheItem> cachedItems = readProductVectorCatalogCache();
+        if (cachedItems != null && !cachedItems.isEmpty()) {
+            return cachedItems;
+        }
+
+        List<ProductAiMetadata> productMetaList = productAiMetadataRepository.findAllActiveWithEmbedding();
+        if (productMetaList.isEmpty()) {
+            syncAllProductsEmbedding();
+            productMetaList = productAiMetadataRepository.findAllActiveWithEmbedding();
+        }
+
+        List<ProductVectorCacheItem> items = new ArrayList<>(productMetaList.size());
+        for (ProductAiMetadata meta : productMetaList) {
+            if (meta.getProduct() == null || meta.getEmbeddingVector() == null || meta.getEmbeddingVector().isBlank()) {
+                continue;
+            }
+            items.add(ProductVectorCacheItem.builder()
+                    .productId(meta.getProduct().getId())
+                    .detectedStyle(meta.getDetectedStyle())
+                    .embeddingVector(meta.getEmbeddingVector())
+                    .build());
+        }
+
+        if (!items.isEmpty()) {
+            writeProductVectorCatalogCache(items);
+        }
+        return items;
+    }
+
+    private Optional<UserAiProfileCache> readUserProfileCache(Long userId) {
+        if (userId == null) {
+            return Optional.empty();
+        }
+        try {
+            Object cached = redisTemplate.opsForValue().get(USER_PROFILE_CACHE_PREFIX + userId);
+            if (cached instanceof UserAiProfileCache profileCache) {
+                return Optional.of(profileCache);
+            }
+        } catch (Exception e) {
+            log.warn("Không thể đọc cache hồ sơ AI cho user ID={} từ Redis: {}", userId, e.getMessage());
+        }
+        return Optional.empty();
+    }
+
+    private void writeUserProfileCache(UserAiProfile profile) {
+        if (profile == null || profile.getUser() == null || profile.getUser().getId() == null) {
+            return;
+        }
+        UserAiProfileCache cachePayload = toProfileCache(profile);
+        try {
+            redisTemplate.opsForValue().set(
+                    USER_PROFILE_CACHE_PREFIX + cachePayload.getUserId(),
+                    cachePayload,
+                    USER_PROFILE_CACHE_TTL
+            );
+        } catch (Exception e) {
+            log.warn("Không thể ghi cache hồ sơ AI cho user ID={} vào Redis: {}", cachePayload.getUserId(), e.getMessage());
+        }
+    }
+
+    private UserAiProfileCache toProfileCache(UserAiProfile profile) {
+        return UserAiProfileCache.builder()
+                .userId(profile.getUser() != null ? profile.getUser().getId() : null)
+                .personaText(profile.getPersonaText())
+                .topStyles(profile.getTopStyles())
+                .topCategories(profile.getTopCategories())
+                .preferredColors(profile.getPreferredColors())
+                .preferredSizes(profile.getPreferredSizes())
+                .minPrice(profile.getMinPrice())
+                .maxPrice(profile.getMaxPrice())
+                .embeddingVector(profile.getEmbeddingVector())
+                .lastCalculatedAt(profile.getLastCalculatedAt())
+                .build();
+    }
+
+    private List<ProductVectorCacheItem> readProductVectorCatalogCache() {
+        try {
+            Object cached = redisTemplate.opsForValue().get(PRODUCT_VECTORS_CACHE_KEY);
+            if (cached instanceof ProductVectorCatalogCache catalog && catalog.getItems() != null) {
+                return catalog.getItems();
+            }
+        } catch (Exception e) {
+            log.warn("Không thể đọc cache danh sách Product Vector từ Redis: {}", e.getMessage());
+        }
+        return null;
+    }
+
+    private void writeProductVectorCatalogCache(List<ProductVectorCacheItem> items) {
+        try {
+            redisTemplate.opsForValue().set(
+                    PRODUCT_VECTORS_CACHE_KEY,
+                    ProductVectorCatalogCache.builder().items(items).build(),
+                    PRODUCT_VECTORS_CACHE_TTL
+            );
+        } catch (Exception e) {
+            log.warn("Không thể ghi cache danh sách Product Vector vào Redis: {}", e.getMessage());
+        }
+    }
+
+    private void evictProductVectorCatalogCache() {
+        try {
+            redisTemplate.delete(PRODUCT_VECTORS_CACHE_KEY);
+        } catch (Exception e) {
+            log.warn("Không thể xóa cache danh sách Product Vector trên Redis: {}", e.getMessage());
+        }
+    }
+
     /**
      * - Chức năng: Kiểm tra hồ sơ AI của khách hàng có cần tính toán lại Persona và Vector hay không.
      * - Ý tưởng logic cốt lõi: Trả về `true` nếu chưa có vector hợp lệ hoặc thời điểm tính gần nhất đã cũ hơn
      *   ngưỡng `PROFILE_REFRESH_INTERVAL` (5 phút).
-     *
-     * @param profile Thực thể `UserAiProfile` hiện có trong DB.
-     * @return `true` nếu cần làm mới lại hồ sơ và vector, `false` nếu vẫn còn mới.
      */
-    private boolean needsProfileRefresh(UserAiProfile profile) {
-        if (profile == null || profile.getEmbeddingVector() == null || profile.getEmbeddingVector().isBlank()) {
+    private boolean needsProfileRefresh(String embeddingVector, LocalDateTime lastCalculatedAt) {
+        if (embeddingVector == null || embeddingVector.isBlank()) {
             return true;
         }
-        LocalDateTime lastCalculatedAt = profile.getLastCalculatedAt();
         return lastCalculatedAt == null
                 || lastCalculatedAt.isBefore(LocalDateTime.now().minus(PROFILE_REFRESH_INTERVAL));
+    }
+
+    private record ProductSimilarityCandidate(
+            ProductVectorCacheItem item,
+            double similarityScore,
+            String matchPercentage
+    ) {
     }
 
     /**
@@ -664,6 +811,7 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
         profile.setLastCalculatedAt(LocalDateTime.now());
 
         UserAiProfile saved = userAiProfileRepository.save(profile);
+        writeUserProfileCache(saved);
         return toProfileResponse(saved);
     }
 
@@ -730,17 +878,21 @@ public class UserUnderstandingServiceImpl implements UserUnderstandingService {
      * @return Đối tượng DTO `UserAiProfileResponse` trả về cho tầng Controller.
      */
     private UserAiProfileResponse toProfileResponse(UserAiProfile profile) {
+        return toProfileResponse(toProfileCache(profile));
+    }
+
+    private UserAiProfileResponse toProfileResponse(UserAiProfileCache cache) {
         return UserAiProfileResponse.builder()
-                .userId(profile.getUser() != null ? profile.getUser().getId() : null)
-                .personaText(profile.getPersonaText())
-                .topStyles(profile.getTopStyles())
-                .topCategories(profile.getTopCategories())
-                .preferredColors(profile.getPreferredColors())
-                .preferredSizes(profile.getPreferredSizes())
-                .minPrice(profile.getMinPrice())
-                .maxPrice(profile.getMaxPrice())
-                .hasEmbedding(profile.getEmbeddingVector() != null && !profile.getEmbeddingVector().isBlank())
-                .lastCalculatedAt(profile.getLastCalculatedAt())
+                .userId(cache.getUserId())
+                .personaText(cache.getPersonaText())
+                .topStyles(cache.getTopStyles())
+                .topCategories(cache.getTopCategories())
+                .preferredColors(cache.getPreferredColors())
+                .preferredSizes(cache.getPreferredSizes())
+                .minPrice(cache.getMinPrice())
+                .maxPrice(cache.getMaxPrice())
+                .hasEmbedding(cache.getEmbeddingVector() != null && !cache.getEmbeddingVector().isBlank())
+                .lastCalculatedAt(cache.getLastCalculatedAt())
                 .build();
     }
 
