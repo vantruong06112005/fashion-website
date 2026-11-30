@@ -2,6 +2,8 @@ package iuh.fit.fashionwebsite.service.review;
 
 import iuh.fit.fashionwebsite.dto.request.ProductReviewCreationRequest;
 import iuh.fit.fashionwebsite.dto.request.ProductReviewUpdateRequest;
+import iuh.fit.fashionwebsite.dto.request.review.HandleReviewRequest;
+import iuh.fit.fashionwebsite.dto.request.review.ReportReviewRequest;
 import iuh.fit.fashionwebsite.dto.response.review.ProductReviewResponse;
 import iuh.fit.fashionwebsite.dto.response.review.ReviewSummaryResponse;
 import iuh.fit.fashionwebsite.dto.response.review.ReviewableOrderItemResponse;
@@ -17,6 +19,8 @@ import iuh.fit.fashionwebsite.entity.User;
 import iuh.fit.fashionwebsite.enums.Gender;
 import iuh.fit.fashionwebsite.enums.OrderStatus;
 import iuh.fit.fashionwebsite.enums.PaymentStatus;
+import iuh.fit.fashionwebsite.enums.ReviewHandleAction;
+import iuh.fit.fashionwebsite.enums.ReviewReportReason;
 import iuh.fit.fashionwebsite.enums.RoleUser;
 import iuh.fit.fashionwebsite.enums.StatusUser;
 import iuh.fit.fashionwebsite.exception.AppException;
@@ -205,7 +209,8 @@ class ProductReviewServiceIntegrationTest {
                 .orderCode("ORD-1").user(user).shippingRecipientName("U One")
                 .shippingPhone("0901234567").shippingAddress("123 Street")
                 .subtotal(new BigDecimal("100000")).totalAmount(new BigDecimal("100000"))
-                .orderStatus(OrderStatus.DELIVERED).paymentStatus(PaymentStatus.PAID).build();
+                .orderStatus(OrderStatus.DELIVERED).paymentStatus(PaymentStatus.PAID)
+                .deliveredAt(LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).minusDays(1)).build();
         em.persist(deliveredOrder);
 
         OrderItem deliveredItem = OrderItem.builder()
@@ -405,5 +410,106 @@ class ProductReviewServiceIntegrationTest {
         assertEquals(1, afterDelete.size());
         assertFalse(afterDelete.getFirst().isReviewed());
         assertNull(afterDelete.getFirst().getReview());
+    }
+
+    @Test
+    void reportAndHandleReviewFlowUpdatesVisibilityAndProductStats() {
+        User reporter = User.builder().username("reporter").email("rep@gmail.com").fullname("Reporter")
+                .gender(Gender.FEMALE).passwordHash("x").role(RoleUser.CUSTOMER).status(StatusUser.ACTIVE).build();
+        User admin = User.builder().username("admin").email("admin@gmail.com").fullname("Admin")
+                .gender(Gender.MALE).passwordHash("x").role(RoleUser.ADMIN).status(StatusUser.ACTIVE).build();
+        em.persist(reporter);
+        em.persist(admin);
+        em.flush();
+
+        // Tạo 2 đánh giá: 5 sao và 1 sao -> TB 3.0, tổng 2
+        when(userService.getCurrentUserEntity()).thenReturn(user);
+        ProductReviewResponse r5 = service.create(createRequest(5));
+        ProductReviewResponse r1 = service.create(createRequest(1));
+        assertEquals(new BigDecimal("3.0"), storedAverage());
+        assertEquals(2, storedCount());
+
+        // Chặn chủ đánh giá tự báo cáo đánh giá của chính mình
+        AppException selfReport = assertThrows(AppException.class, () ->
+                service.reportReview(r1.getId(), ReportReviewRequest.builder()
+                        .reason(ReviewReportReason.SPAM)
+                        .build()));
+        assertEquals(ErrorCode.REVIEW_CANNOT_REPORT_OWN, selfReport.getErrorCode());
+
+        // Người dùng khác báo cáo với OTHER nhưng thiếu note -> lỗi
+        when(userService.getCurrentUserEntity()).thenReturn(reporter);
+        AppException missingOtherNote = assertThrows(AppException.class, () ->
+                service.reportReview(r1.getId(), ReportReviewRequest.builder()
+                        .reason(ReviewReportReason.OTHER)
+                        .note("   ")
+                        .build()));
+        assertEquals(ErrorCode.REVIEW_REPORT_NOTE_REQUIRED, missingOtherNote.getErrorCode());
+
+        // Báo cáo lần 1 (SPAM) và lần 2 (OTHER + note) -> giữ lý do mới nhất, reportCount = 2
+        service.reportReview(r1.getId(), ReportReviewRequest.builder()
+                .reason(ReviewReportReason.SPAM)
+                .build());
+        ProductReviewResponse reported = service.reportReview(r1.getId(), ReportReviewRequest.builder()
+                .reason(ReviewReportReason.OTHER)
+                .note("Nội dung không phù hợp")
+                .build());
+        assertEquals(2, reported.getReportCount());
+        assertEquals(ReviewReportReason.OTHER, reported.getReportReason());
+        assertEquals("Nội dung không phù hợp", reported.getReportNote());
+        assertNotNull(reported.getReportedAt());
+
+        // Admin DISMISS (bỏ qua báo cáo) -> reportCount = 0, xóa lý do, điểm giữ nguyên 3.0
+        when(userService.getCurrentUserEntity()).thenReturn(admin);
+        ProductReviewResponse dismissed = service.handleReview(r1.getId(), HandleReviewRequest.builder()
+                .action(ReviewHandleAction.DISMISS)
+                .build());
+        assertEquals(0, dismissed.getReportCount());
+        assertNull(dismissed.getReportReason());
+        assertNull(dismissed.getReportNote());
+        assertNull(dismissed.getReportedAt());
+        assertEquals(new BigDecimal("3.0"), storedAverage());
+
+        // Bấm DISMISS lần nữa khi reportCount = 0 -> lỗi REVIEW_ALREADY_HANDLED
+        AppException dismissAgain = assertThrows(AppException.class, () ->
+                service.handleReview(r1.getId(), HandleReviewRequest.builder()
+                        .action(ReviewHandleAction.DISMISS)
+                        .build()));
+        assertEquals(ErrorCode.REVIEW_ALREADY_HANDLED, dismissAgain.getErrorCode());
+
+        // Admin HIDE nhưng không có note -> lỗi
+        AppException hideWithoutNote = assertThrows(AppException.class, () ->
+                service.handleReview(r1.getId(), HandleReviewRequest.builder()
+                        .action(ReviewHandleAction.HIDE)
+                        .build()));
+        assertEquals(ErrorCode.REVIEW_HANDLE_NOTE_REQUIRED, hideWithoutNote.getErrorCode());
+
+        // Admin HIDE có note -> hidden = true, điểm TB sản phẩm tính lại chỉ còn đánh giá 5 sao (5.0, count = 1)
+        ProductReviewResponse hidden = service.handleReview(r1.getId(), HandleReviewRequest.builder()
+                .action(ReviewHandleAction.HIDE)
+                .note("Ẩn do vi phạm ngôn từ")
+                .build());
+        assertTrue(hidden.isHidden());
+        assertEquals(admin.getId(), hidden.getHandledBy());
+        assertEquals("Ẩn do vi phạm ngôn từ", hidden.getHandleNote());
+        assertEquals(new BigDecimal("5.0"), storedAverage());
+        assertEquals(1, storedCount());
+
+        // Truy vấn công khai không trả về đánh giá đã ẩn, nhưng trang Admin vẫn thấy
+        var pageable = PageRequest.of(0, 10);
+        assertEquals(1, service.getByProduct(product.getId(), null, pageable).getTotalElements());
+        assertEquals(1L, service.getSummary(product.getId()).totalReviews());
+        assertEquals(2, service.getAll().size());
+
+        // Admin DELETE đánh giá còn lại (r5) -> xóa mềm, chi tiết admin báo REVIEW_DELETED ("Đánh giá này đã bị xóa")
+        service.handleReview(r5.getId(), HandleReviewRequest.builder()
+                .action(ReviewHandleAction.DELETE)
+                .note("Xóa đánh giá spam")
+                .build());
+        assertNull(storedAverage());
+        assertEquals(0, storedCount());
+
+        AppException deletedDetail = assertThrows(AppException.class, () ->
+                service.getAdminReviewDetail(r5.getId()));
+        assertEquals(ErrorCode.REVIEW_DELETED, deletedDetail.getErrorCode());
     }
 }

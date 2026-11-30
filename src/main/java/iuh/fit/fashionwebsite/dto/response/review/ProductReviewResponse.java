@@ -1,5 +1,6 @@
 package iuh.fit.fashionwebsite.dto.response.review;
 
+import iuh.fit.fashionwebsite.enums.ReviewReportReason;
 import lombok.*;
 
 import java.time.LocalDateTime;
@@ -24,6 +25,14 @@ public class ProductReviewResponse {
     private String comment;
     private String fitRating;
     private List<ProductReviewImageResponse> images;
+    private Integer reportCount;
+    private ReviewReportReason reportReason;
+    private String reportNote;
+    private LocalDateTime reportedAt;
+    private boolean hidden;
+    private Long handledBy;
+    private String handleNote;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }
+
