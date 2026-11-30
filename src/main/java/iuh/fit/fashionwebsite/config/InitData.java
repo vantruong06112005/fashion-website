@@ -4064,6 +4064,209 @@ public class InitData implements CommandLineRunner {
         seedProductReviewImage(reviews.get("review102"), "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905334/fashion_website/demo/owen-v1/products/owen-008-01-3859473c722e24c0.jpg", "IMAGE", 0, dt("2026-11-05 14:05:00"), dt("2026-11-05 14:05:00"));
         seedProductReviewImage(reviews.get("review109"), "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905312/fashion_website/demo/owen-v1/products/owen-001-02-c64909fb029f659d.jpg", "IMAGE", 0, dt("2026-11-09 10:00:00"), dt("2026-11-09 10:00:00"));
         seedProductReviewImage(reviews.get("review110"), "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905335/fashion_website/demo/owen-v1/products/owen-008-02-fb4f3cd209703b19.jpg", "IMAGE", 0, dt("2026-11-09 16:30:00"), dt("2026-11-09 16:30:00"));
+
+        seedAdditionalReviewsAndSyncRatings();
+    }
+
+    private void seedAdditionalReviewsAndSyncRatings() {
+        entityManager.flush();
+
+        Set<String> noReviewSlugs = Set.of(
+                "fw-demo-v1-004-tshirt-running-men-heart-beat-exdry-advance-motion",
+                "fw-demo-v1-048-legging-full-length-light-support",
+                "fw-demo-v1-049-vay-thun-knit-aline-pickleball-driveshot-essentials",
+                "fw-demo-v1-050-vay-high-waist-pickleball-essentials",
+                "fw-owen-v1-020-sk261016-quan-short"
+        );
+        Set<String> hotSlugs = Set.of(
+                "fw-demo-v1-001-ao-thun-nam-cotton-compact-chong-nhan",
+                "fw-demo-v1-032-ao-polo-nu-pickleball-exdry-essentials",
+                "fw-owen-v1-001-apv258035r26-ao-polo",
+                "fw-owen-v1-008-ar258043dr26-1-ao-so-mi"
+        );
+        List<User> customers = List.of(truong01, an01, binh01, cuong01, dung01, ha01, lan01, mai01, nam01);
+        String[] sampleComments = {
+                "Chất vải mềm mịn, mặc thoáng mát và giữ form tốt sau khi giặt.",
+                "Đường may cẩn thận, đúng màu đúng size như mô tả trên web.",
+                "Giao hàng nhanh, đóng gói gọn gàng. Mặc đi làm hay đi chơi đều ổn.",
+                "Form dáng vừa vặn, độ co giãn thoải mái khi vận động cả ngày.",
+                "Sản phẩm chất lượng tốt trong tầm giá, sẽ tiếp tục ủng hộ shop.",
+                "Vải nhẹ và thấm hút mồ hôi khá tốt, mặc không bị bí bách.",
+                "Màu sắc thực tế đẹp, thử lên người rất tôn dáng."
+        };
+        int[] sampleRatings = {5, 5, 4, 5, 4, 5, 4, 3, 5, 4};
+
+        // Chuẩn bị 15 đơn DELIVERED bổ sung để cấp OrderItem hợp lệ cho các sản phẩm chưa đủ review
+        List<Order> reviewOrders = new ArrayList<>();
+        for (int i = 1; i <= 15; i++) {
+            String code = String.format("FWD1-20261110-REV-%02d", i);
+            User buyer = customers.get((i - 1) % customers.size());
+            LocalDateTime created = dt("2026-11-10 09:00:00").plusHours(i);
+            LocalDateTime delivered = created.plusDays(2);
+            Order ord = orderRepository.findByOrderCode(code).orElse(null);
+            if (ord == null) {
+                ord = seedOrder(code, buyer, buyer.getFullname(), buyer.getPhone(),
+                        "Địa chỉ giao hàng mặc định của " + buyer.getUsername(),
+                        ShippingProvider.GHN, String.format("GHN20261110R%02d", i),
+                        BigDecimal.ZERO, new BigDecimal("30000"), BigDecimal.ZERO, new BigDecimal("30000"),
+                        OrderStatus.DELIVERED, delivered, PaymentStatus.PAID,
+                        "Giao hàng giờ hành chính, vui lòng gọi điện trước khi tới.",
+                        created, delivered);
+            } else {
+                orders.put(code, ord);
+                trackSeeded(ord, ord.getId());
+            }
+            reviewOrders.add(ord);
+        }
+
+        List<Product> allProducts = productRepository.findAll();
+        for (Product product : allProducts) {
+            List<ProductReview> existingReviews = entityManager.createQuery(
+                            "SELECT pr FROM ProductReview pr WHERE pr.product.id = :pid", ProductReview.class)
+                    .setParameter("pid", product.getId())
+                    .getResultList();
+
+            if (noReviewSlugs.contains(product.getSlug())) {
+                product.setAverageRating(null);
+                product.setReviewCount(0);
+                productRepository.save(product);
+                continue;
+            }
+
+            int currentCount = existingReviews.size();
+            int targetCount = hotSlugs.contains(product.getSlug())
+                    ? 12
+                    : Math.min(Math.max(currentCount, 5 + Math.floorMod(product.getSlug().hashCode(), 5)), 15);
+
+            if (currentCount < targetCount) {
+                List<OrderItem> availableItems = entityManager.createQuery(
+                                "SELECT oi FROM OrderItem oi JOIN oi.order o "
+                                        + "WHERE o.orderStatus = :status AND oi.productVariant.product.id = :pid "
+                                        + "AND NOT EXISTS (SELECT 1 FROM ProductReview pr WHERE pr.orderItem.id = oi.id AND pr.product.id = :pid) "
+                                        + "ORDER BY oi.id ASC", OrderItem.class)
+                        .setParameter("status", OrderStatus.DELIVERED)
+                        .setParameter("pid", product.getId())
+                        .getResultList();
+
+                List<ProductVariant> productVariants = entityManager.createQuery(
+                                "SELECT v FROM ProductVariant v WHERE v.product.id = :pid ORDER BY v.id ASC",
+                                ProductVariant.class)
+                        .setParameter("pid", product.getId())
+                        .getResultList();
+
+                List<String> productImgUrls = entityManager.createQuery(
+                                "SELECT pi.imageUrl FROM ProductImage pi WHERE pi.product.id = :pid ORDER BY pi.displayOrder ASC",
+                                String.class)
+                        .setParameter("pid", product.getId())
+                        .setMaxResults(2)
+                        .getResultList();
+
+                int availIdx = 0;
+                int orderSlot = 0;
+                int needed = targetCount - currentCount;
+
+                for (int k = 0; k < needed; k++) {
+                    OrderItem oi;
+                    User reviewer;
+                    LocalDateTime reviewTime;
+
+                    if (availIdx < availableItems.size()) {
+                        oi = availableItems.get(availIdx++);
+                        reviewer = oi.getOrder().getUser();
+                        reviewTime = oi.getOrder().getDeliveredAt() != null
+                                ? oi.getOrder().getDeliveredAt().plusDays(1)
+                                : dt("2026-11-12 10:00:00").plusHours(k);
+                    } else {
+                        if (productVariants.isEmpty()) {
+                            break;
+                        }
+                        Order targetOrder = null;
+                        ProductVariant chosenVariant = productVariants.get(k % productVariants.size());
+                        while (orderSlot < reviewOrders.size()) {
+                            Order candidate = reviewOrders.get(orderSlot++);
+                            boolean alreadyHasItem = orderItemRepository
+                                    .findFirstByOrderIdAndProductVariantId(candidate.getId(), chosenVariant.getId())
+                                    .isPresent();
+                            if (!alreadyHasItem) {
+                                targetOrder = candidate;
+                                break;
+                            }
+                        }
+                        if (targetOrder == null) {
+                            break;
+                        }
+                        BigDecimal price = chosenVariant.getPrice() != null ? chosenVariant.getPrice() : product.getBasePrice();
+                        String itemKey = "oi_rev_" + product.getId() + "_" + targetOrder.getId();
+                        oi = seedOrderItem(itemKey, targetOrder, chosenVariant, product.getName(),
+                                chosenVariant.getColor() + " / " + chosenVariant.getSize(),
+                                price, price, 1, price, targetOrder.getCreatedAt(), targetOrder.getCreatedAt());
+                        reviewer = targetOrder.getUser();
+                        reviewTime = targetOrder.getDeliveredAt().plusHours(2 + k);
+                    }
+
+                    int seedIdx = Math.floorMod(product.getId().intValue() + k, sampleRatings.length);
+                    int rating = sampleRatings[seedIdx];
+                    String comment = sampleComments[(product.getId().intValue() + k) % sampleComments.length];
+                    int height = 158 + ((product.getId().intValue() + k * 3) % 24);
+                    int weight = 50 + ((product.getId().intValue() + k * 5) % 28);
+                    int fitRating = (rating >= 4) ? 2 : 1;
+
+                    String revKey = "review_auto_" + product.getId() + "_" + oi.getId();
+                    ProductReview savedRev = seedProductReview(revKey, reviewer, product, oi,
+                            rating, comment, height, weight, fitRating, reviewTime, reviewTime);
+
+                    if (k % 3 == 0 && !productImgUrls.isEmpty()) {
+                        seedProductReviewImage(savedRev, productImgUrls.get(k % productImgUrls.size()),
+                                "IMAGE", 0, reviewTime, reviewTime);
+                    }
+                }
+            }
+        }
+
+        entityManager.flush();
+
+        // Cập nhật lại subtotal/totalAmount và PaymentTransaction cho 15 đơn REV nếu có item
+        for (int i = 0; i < reviewOrders.size(); i++) {
+            Order ord = reviewOrders.get(i);
+            BigDecimal sum = entityManager.createQuery(
+                            "SELECT COALESCE(SUM(oi.totalPrice), 0) FROM OrderItem oi WHERE oi.order.id = :oid",
+                            BigDecimal.class)
+                    .setParameter("oid", ord.getId())
+                    .getSingleResult();
+            if (sum != null && sum.signum() > 0) {
+                ord.setSubtotal(sum);
+                ord.setTotalAmount(sum.add(ord.getShippingFee()));
+                orderRepository.save(ord);
+                String txCode = String.format("FWPT1-REV-%02d", i + 1);
+                seedPaymentTransaction(txCode, "REQ-" + txCode, null, ord.getTotalAmount(),
+                        TransactionStatus.SUCCESS,
+                        "{\"demo\":true,\"no_real_payment\":true,\"direction\":\"COLLECTION\",\"method\":\"COD\",\"order_code\":\""
+                                + ord.getOrderCode() + "\",\"event\":\"SIMULATED_COLLECTION_SUCCESS\"}",
+                        ord.getDeliveredAt(), ord, pm_cod, ord.getCreatedAt(), ord.getDeliveredAt());
+            }
+        }
+
+        // Đồng bộ lại averageRating và reviewCount cho toàn bộ 70 sản phẩm
+        for (Product product : allProducts) {
+            List<Integer> ratings = entityManager.createQuery(
+                            "SELECT pr.rating FROM ProductReview pr WHERE pr.product.id = :pid", Integer.class)
+                    .setParameter("pid", product.getId())
+                    .getResultList();
+            if (ratings.isEmpty()) {
+                product.setAverageRating(null);
+                product.setReviewCount(0);
+            } else {
+                int sum = 0;
+                for (Integer r : ratings) {
+                    sum += r;
+                }
+                BigDecimal avg = BigDecimal.valueOf(sum)
+                        .divide(BigDecimal.valueOf(ratings.size()), 1, java.math.RoundingMode.HALF_UP);
+                product.setAverageRating(avg);
+                product.setReviewCount(ratings.size());
+            }
+            productRepository.save(product);
+        }
     }
 
     private void seedAllReturnRequestHolidays() {
