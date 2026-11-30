@@ -11,4 +11,5 @@ public interface NotificationService {
     long countUnread(String username);
     void markAsRead(Long id, String username);
     void markAllAsRead(String username);
+    void markAsReadByTypeAndReferenceId(NotificationType type, Long referenceId);
 }

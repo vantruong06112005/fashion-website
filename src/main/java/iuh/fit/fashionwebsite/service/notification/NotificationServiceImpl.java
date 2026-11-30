@@ -63,4 +63,13 @@ public class NotificationServiceImpl implements NotificationService {
     public void markAllAsRead(String username) {
         repo.markAllSeen(username);
     }
+
+    @Override
+    @Transactional
+    public void markAsReadByTypeAndReferenceId(NotificationType type, Long referenceId) {
+        if (type == null || referenceId == null) {
+            return;
+        }
+        repo.markSeenByTypeAndReferenceId(type, referenceId);
+    }
 }

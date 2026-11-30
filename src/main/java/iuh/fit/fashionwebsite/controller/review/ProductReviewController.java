@@ -3,6 +3,8 @@ package iuh.fit.fashionwebsite.controller.review;
 import iuh.fit.fashionwebsite.dto.request.ProductReviewCreationRequest;
 import iuh.fit.fashionwebsite.dto.request.ProductReviewUpdateRequest;
 import iuh.fit.fashionwebsite.dto.request.review.AdminReviewAiSummaryRequest;
+import iuh.fit.fashionwebsite.dto.request.review.HandleReviewRequest;
+import iuh.fit.fashionwebsite.dto.request.review.ReportReviewRequest;
 import iuh.fit.fashionwebsite.dto.response.ApiResponse;
 import iuh.fit.fashionwebsite.dto.response.review.AdminReviewStatisticsResponse;
 import iuh.fit.fashionwebsite.dto.response.review.ProductReviewResponse;
@@ -168,6 +170,45 @@ public class ProductReviewController {
                 .code(200)
                 .message("Fetched reviewable order items successfully")
                 .data(productReviewService.getMyReviewableOrderItems(orderId))
+                .build();
+    }
+
+    // Bước 1: Người dùng báo cáo đánh giá vi phạm
+    @PostMapping("/{id}/report")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public ApiResponse<ProductReviewResponse> reportReview(
+            @PathVariable Long id,
+            @RequestBody @Valid ReportReviewRequest request
+    ) {
+        return ApiResponse.<ProductReviewResponse>builder()
+                .code(200)
+                .message("Đã gửi báo cáo đánh giá thành công")
+                .data(productReviewService.reportReview(id, request))
+                .build();
+    }
+
+    // Bước 2: Admin và Staff lấy chi tiết 1 đánh giá để xử lý báo cáo
+    @GetMapping("/admin/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ApiResponse<ProductReviewResponse> getAdminReviewDetail(@PathVariable Long id) {
+        return ApiResponse.<ProductReviewResponse>builder()
+                .code(200)
+                .message("Fetched admin product review detail successfully")
+                .data(productReviewService.getAdminReviewDetail(id))
+                .build();
+    }
+
+    // Bước 2: Admin và Staff xử lý đánh giá (DISMISS | HIDE | DELETE)
+    @PostMapping("/admin/{id}/handle")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ApiResponse<ProductReviewResponse> handleReview(
+            @PathVariable Long id,
+            @RequestBody @Valid HandleReviewRequest request
+    ) {
+        return ApiResponse.<ProductReviewResponse>builder()
+                .code(200)
+                .message("Đã xử lý đánh giá thành công")
+                .data(productReviewService.handleReview(id, request))
                 .build();
     }
 }

@@ -25,6 +25,10 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Query("update Notification n set n.seen = true where n.username = :u and n.seen = false")
     int markAllSeen(@Param("u") String username);
 
+    @Modifying
+    @Query("update Notification n set n.seen = true where n.type = :type and n.referenceId = :referenceId and n.seen = false")
+    int markSeenByTypeAndReferenceId(@Param("type") NotificationType type, @Param("referenceId") Long referenceId);
+
     boolean existsByUsernameAndType(String username, NotificationType type);
 
     @Modifying

@@ -49,6 +49,36 @@ public enum ErrorCode implements BaseErrorCode {
             "Đơn hàng đã quá thời hạn 14 ngày kể từ khi nhận hàng để đánh giá",
             HttpStatus.BAD_REQUEST
     ),
+    REVIEW_DELETED(
+            404,
+            "Đánh giá này đã bị xóa",
+            HttpStatus.NOT_FOUND
+    ),
+    REVIEW_CANNOT_REPORT_OWN(
+            400,
+            "Bạn không thể báo cáo đánh giá của chính mình",
+            HttpStatus.BAD_REQUEST
+    ),
+    REVIEW_REPORT_NOTE_REQUIRED(
+            400,
+            "Vui lòng nhập mô tả chi tiết khi chọn lý do Khác",
+            HttpStatus.BAD_REQUEST
+    ),
+    REVIEW_REPORT_NOTE_TOO_LONG(
+            400,
+            "Mô tả chi tiết báo cáo không được vượt quá 500 ký tự",
+            HttpStatus.BAD_REQUEST
+    ),
+    REVIEW_HANDLE_NOTE_REQUIRED(
+            400,
+            "Vui lòng nhập ghi chú xử lý khi ẩn hoặc xóa đánh giá",
+            HttpStatus.BAD_REQUEST
+    ),
+    REVIEW_ALREADY_HANDLED(
+            409,
+            "Đánh giá này đã được xử lý",
+            HttpStatus.CONFLICT
+    ),
     SpecialOffer_Product_NOT_FOUND(
             404,
             "error.order_not_found",
