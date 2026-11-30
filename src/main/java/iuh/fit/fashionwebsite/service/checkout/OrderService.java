@@ -9,6 +9,7 @@ import iuh.fit.fashionwebsite.dto.response.shipping.GhnOrderResponse;
 import iuh.fit.fashionwebsite.entity.*;
 import iuh.fit.fashionwebsite.enums.OrderStatus;
 import iuh.fit.fashionwebsite.enums.PaymentStatus;
+import iuh.fit.fashionwebsite.enums.ReturnRequestStatus;
 import iuh.fit.fashionwebsite.enums.ShippingProvider;
 import iuh.fit.fashionwebsite.enums.TransactionStatus;
 import iuh.fit.fashionwebsite.event.OrderStatusChangedEvent;
@@ -51,8 +52,10 @@ import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 
@@ -79,6 +82,7 @@ public class OrderService {
     private final VoucherService voucherService;
     private final VoucherUsageRepository voucherUsageRepository;
     private final ReturnRequestItemRepository returnRequestItemRepository;
+    private final ReturnRequestRepository returnRequestRepository;
     private final ReturnRefundCalculator returnRefundCalculator;
     private final Clock returnRequestClock;
 
@@ -100,57 +104,103 @@ public class OrderService {
     public OrderStatisticsResponse.RevenueResponse getRevenueStatistics(
             String period, LocalDate from, LocalDate to) {
         Range range = resolveRange(from, to);
-        String normalizedPeriod = period == null ? "day" : period.toLowerCase();
-        if (!normalizedPeriod.matches("day|month|year")) {
-            throw new IllegalArgumentException("Period phải là day, month hoặc year.");
+        String normalizedPeriod = normalizeRevenuePeriod(period);
+        List<Order> orders = getOrdersInRange(range.from, range.to);
+        Map<String, RevenueAccumulator> grouped = initializeRevenueTimeline(range, normalizedPeriod);
+        for (Order order : orders) {
+            LocalDate orderDate = order.getCreatedAt().toLocalDate();
+            RevenueAccumulator point = grouped.get(revenueKey(orderDate, normalizedPeriod));
+            point.revenue = point.revenue.add(order.getTotalAmount());
+            point.orderCount++;
         }
 
-        List<Order> delivered = orderRepository
-                .findByDeliveredAtGreaterThanEqualAndDeliveredAtLessThan(
-                        range.from.atStartOfDay(), range.to.plusDays(1).atStartOfDay())
-                .stream()
-                .filter(order -> order.getOrderStatus() == OrderStatus.DELIVERED)
+        List<OrderStatisticsResponse.RevenueResponse.RevenuePoint> points = grouped.entrySet().stream()
+                .map(entry -> new OrderStatisticsResponse.RevenueResponse.RevenuePoint(
+                        entry.getKey(), entry.getValue().revenue, entry.getValue().orderCount))
                 .toList();
-
-        Map<String, OrderStatisticsResponse.RevenueResponse.RevenuePoint> grouped = new HashMap<>();
-        LocalDate cursor = switch (normalizedPeriod) {
-            case "month" -> range.from.withDayOfMonth(1);
-            case "year" -> range.from.withDayOfYear(1);
-            default -> range.from;
-        };
-        while (!cursor.isAfter(range.to)) {
-            String key = revenueKey(cursor, normalizedPeriod);
-            grouped.put(key, new OrderStatisticsResponse.RevenueResponse.RevenuePoint(
-                    key, BigDecimal.ZERO, 0));
-            cursor = nextRevenueCursor(cursor, normalizedPeriod);
-        }
-
-        for (Order order : delivered) {
-            LocalDate deliveredDate = order.getDeliveredAt().toLocalDate();
-            if (deliveredDate.isBefore(range.from) || deliveredDate.isAfter(range.to)) {
-                continue;
-            }
-            String key = revenueKey(deliveredDate, normalizedPeriod);
-            OrderStatisticsResponse.RevenueResponse.RevenuePoint old = grouped.get(key);
-            if (old == null) {
-                old = new OrderStatisticsResponse.RevenueResponse.RevenuePoint(
-                        key, BigDecimal.ZERO, 0);
-            }
-            grouped.put(key, new OrderStatisticsResponse.RevenueResponse.RevenuePoint(
-                    key,
-                    old.revenue().add(order.getTotalAmount()),
-                    old.orderCount() + 1));
-        }
-
-        List<OrderStatisticsResponse.RevenueResponse.RevenuePoint> points =
-                grouped.entrySet().stream()
-                        .sorted(Map.Entry.comparingByKey())
-                        .map(Map.Entry::getValue)
-                        .toList();
-        BigDecimal revenue = delivered.stream()
+        BigDecimal revenue = orders.stream()
                 .map(Order::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         return new OrderStatisticsResponse.RevenueResponse(
-                normalizedPeriod, range.from, range.to, revenue, delivered.size(), points);
+                normalizedPeriod, range.from, range.to, revenue, orders.size(), points);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderStatisticsResponse.NetRevenueResponse getNetRevenueStatistics(
+            String period, LocalDate from, LocalDate to) {
+        Range range = resolveRange(from, to);
+        String normalizedPeriod = normalizeRevenuePeriod(period);
+        List<Order> orders = getOrdersInRange(range.from, range.to);
+        List<Order> collectedOrders = orders.stream()
+                .filter(order -> order.getOrderStatus() != OrderStatus.CANCELLED)
+                .filter(order -> order.getPaymentStatus() == PaymentStatus.PAID
+                        || order.getPaymentStatus() == PaymentStatus.REFUNDED)
+                .toList();
+        Set<Long> collectedOrderIds = collectedOrders.stream()
+                .map(Order::getId)
+                .collect(Collectors.toCollection(HashSet::new));
+
+        List<ReturnRequest> refundedRequests = collectedOrderIds.isEmpty()
+                ? List.of()
+                : returnRequestRepository.findByOrderIdInAndStatus(
+                        collectedOrderIds, ReturnRequestStatus.REFUNDED);
+        Map<Long, BigDecimal> refundsByOrderId = new HashMap<>();
+        for (ReturnRequest request : refundedRequests) {
+            Long orderId = request.getOrder().getId();
+            refundsByOrderId.merge(orderId, nonNullAmount(request.getRefundAmount()), BigDecimal::add);
+        }
+
+        Map<String, NetRevenueAccumulator> grouped = initializeNetRevenueTimeline(range, normalizedPeriod);
+        BigDecimal totalInvoiceRevenue = BigDecimal.ZERO;
+        BigDecimal collectedRevenue = BigDecimal.ZERO;
+        BigDecimal cancelledRevenue = BigDecimal.ZERO;
+        BigDecimal refundedAmount = BigDecimal.ZERO;
+        for (Order order : orders) {
+            LocalDate orderDate = order.getCreatedAt().toLocalDate();
+            NetRevenueAccumulator point = grouped.get(revenueKey(orderDate, normalizedPeriod));
+            BigDecimal orderAmount = order.getTotalAmount();
+            totalInvoiceRevenue = totalInvoiceRevenue.add(orderAmount);
+            point.totalInvoiceRevenue = point.totalInvoiceRevenue.add(orderAmount);
+            point.orderCount++;
+
+            if (order.getOrderStatus() == OrderStatus.CANCELLED) {
+                cancelledRevenue = cancelledRevenue.add(orderAmount);
+                point.cancelledRevenue = point.cancelledRevenue.add(orderAmount);
+            }
+
+            if (collectedOrderIds.contains(order.getId())) {
+                BigDecimal orderRefund = refundsByOrderId.getOrDefault(order.getId(), BigDecimal.ZERO);
+                collectedRevenue = collectedRevenue.add(orderAmount);
+                refundedAmount = refundedAmount.add(orderRefund);
+                point.collectedRevenue = point.collectedRevenue.add(orderAmount);
+                point.refundedAmount = point.refundedAmount.add(orderRefund);
+                point.netRevenue = point.netRevenue.add(orderAmount).subtract(orderRefund);
+            }
+        }
+
+        List<OrderStatisticsResponse.NetRevenueResponse.NetRevenuePoint> points = grouped.entrySet().stream()
+                .map(entry -> {
+                    NetRevenueAccumulator point = entry.getValue();
+                    return new OrderStatisticsResponse.NetRevenueResponse.NetRevenuePoint(
+                            entry.getKey(),
+                            point.totalInvoiceRevenue,
+                            point.collectedRevenue,
+                            point.cancelledRevenue,
+                            point.refundedAmount,
+                            point.netRevenue.max(BigDecimal.ZERO),
+                            point.orderCount);
+                })
+                .toList();
+        return new OrderStatisticsResponse.NetRevenueResponse(
+                normalizedPeriod,
+                range.from,
+                range.to,
+                totalInvoiceRevenue,
+                collectedRevenue,
+                cancelledRevenue,
+                refundedAmount,
+                collectedRevenue.subtract(refundedAmount).max(BigDecimal.ZERO),
+                orders.size(),
+                points);
     }
 
     @Transactional(readOnly = true)
@@ -229,6 +279,60 @@ public class OrderService {
                 .filter(order -> order.getOrderStatus() == OrderStatus.DELIVERED)
                 .map(Order::getTotalAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private String normalizeRevenuePeriod(String period) {
+        String normalizedPeriod = period == null ? "day" : period.toLowerCase();
+        if (!normalizedPeriod.matches("day|month|year")) {
+            throw new IllegalArgumentException("Period phải là day, month hoặc year.");
+        }
+        return normalizedPeriod;
+    }
+
+    private Map<String, RevenueAccumulator> initializeRevenueTimeline(Range range, String period) {
+        Map<String, RevenueAccumulator> grouped = new java.util.TreeMap<>();
+        LocalDate cursor = firstRevenueDate(range.from, period);
+        while (!cursor.isAfter(range.to)) {
+            grouped.put(revenueKey(cursor, period), new RevenueAccumulator());
+            cursor = nextRevenueCursor(cursor, period);
+        }
+        return grouped;
+    }
+
+    private Map<String, NetRevenueAccumulator> initializeNetRevenueTimeline(Range range, String period) {
+        Map<String, NetRevenueAccumulator> grouped = new java.util.TreeMap<>();
+        LocalDate cursor = firstRevenueDate(range.from, period);
+        while (!cursor.isAfter(range.to)) {
+            grouped.put(revenueKey(cursor, period), new NetRevenueAccumulator());
+            cursor = nextRevenueCursor(cursor, period);
+        }
+        return grouped;
+    }
+
+    private LocalDate firstRevenueDate(LocalDate from, String period) {
+        return switch (period) {
+            case "month" -> from.withDayOfMonth(1);
+            case "year" -> from.withDayOfYear(1);
+            default -> from;
+        };
+    }
+
+    private BigDecimal nonNullAmount(BigDecimal amount) {
+        return amount == null ? BigDecimal.ZERO : amount;
+    }
+
+    private static class RevenueAccumulator {
+        private BigDecimal revenue = BigDecimal.ZERO;
+        private long orderCount;
+    }
+
+    private static class NetRevenueAccumulator {
+        private BigDecimal totalInvoiceRevenue = BigDecimal.ZERO;
+        private BigDecimal collectedRevenue = BigDecimal.ZERO;
+        private BigDecimal cancelledRevenue = BigDecimal.ZERO;
+        private BigDecimal refundedAmount = BigDecimal.ZERO;
+        private BigDecimal netRevenue = BigDecimal.ZERO;
+        private long orderCount;
     }
 
     private Range resolveRange(LocalDate from, LocalDate to) {

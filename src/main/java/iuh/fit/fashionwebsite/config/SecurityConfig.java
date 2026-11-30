@@ -103,7 +103,7 @@ public class SecurityConfig {
         return jwtAuthenticationConverter;
     }
 
-    // backend chưa quan tâm
+    //
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         // Tạo cấu hình CORS cho phép frontend gọi API từ domain khác

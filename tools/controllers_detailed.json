@@ -1,0 +1,1371 @@
+[
+  {
+    "class": "AiController",
+    "rel_path": "controller/ai/AiController.java",
+    "base_url": "/ai",
+    "endpoints": [
+      {
+        "http": "POST",
+        "url": "/ai/advise",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "advise"
+      }
+    ]
+  },
+  {
+    "class": "UserUnderstandingController",
+    "rel_path": "controller/ai/UserUnderstandingController.java",
+    "base_url": "/ai/understanding",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/ai/understanding/persona/{userId}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getPersona"
+      },
+      {
+        "http": "POST",
+        "url": "/ai/understanding/persona/{userId}/rebuild",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "rebuildPersona"
+      },
+      {
+        "http": "GET",
+        "url": "/ai/understanding/persona/{userId}/context",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getPersonaContext"
+      },
+      {
+        "http": "POST",
+        "url": "/ai/understanding/vector/sync-product/{productId}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "syncProductVector"
+      },
+      {
+        "http": "POST",
+        "url": "/ai/understanding/vector/sync-all-products",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "syncAllProductsVector"
+      },
+      {
+        "http": "POST",
+        "url": "/ai/understanding/vector/sync-user/{userId}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "syncUserVector"
+      },
+      {
+        "http": "GET",
+        "url": "/ai/understanding/recommend/{userId}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "recommendPersonalized"
+      }
+    ]
+  },
+  {
+    "class": "AuthenticationController",
+    "rel_path": "controller/auth/AuthenticationController.java",
+    "base_url": "/auth",
+    "endpoints": [
+      {
+        "http": "POST",
+        "url": "/auth/login",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "login"
+      },
+      {
+        "http": "POST",
+        "url": "/auth/introspect",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "introspect"
+      },
+      {
+        "http": "POST",
+        "url": "/auth/refresh",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "refresh"
+      },
+      {
+        "http": "POST",
+        "url": "/auth/logout",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "logout"
+      },
+      {
+        "http": "POST",
+        "url": "/auth/register",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "register"
+      },
+      {
+        "http": "POST",
+        "url": "/auth/forgot-password",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "forgotPassword"
+      },
+      {
+        "http": "POST",
+        "url": "/auth/reset-password",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "resetPassword"
+      },
+      {
+        "http": "POST",
+        "url": "/auth/google",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "loginWithGoogle"
+      }
+    ]
+  },
+  {
+    "class": "CartController",
+    "rel_path": "controller/cart/CartController.java",
+    "base_url": "/cart",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/cart",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getMyCart"
+      },
+      {
+        "http": "POST",
+        "url": "/cart/items",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "addItem"
+      },
+      {
+        "http": "PUT",
+        "url": "/cart/items/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "updateItem"
+      },
+      {
+        "http": "DELETE",
+        "url": "/cart/items/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "removeItem"
+      },
+      {
+        "http": "DELETE",
+        "url": "/cart/items",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "clear"
+      }
+    ]
+  },
+  {
+    "class": "CategoryController",
+    "rel_path": "controller/category/CategoryController.java",
+    "base_url": "/categories",
+    "endpoints": [
+      {
+        "http": "POST",
+        "url": "/categories",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "create"
+      },
+      {
+        "http": "GET",
+        "url": "/categories",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getAll"
+      },
+      {
+        "http": "GET",
+        "url": "/categories/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getById"
+      },
+      {
+        "http": "PUT",
+        "url": "/categories/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "update"
+      },
+      {
+        "http": "DELETE",
+        "url": "/categories/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "delete"
+      }
+    ]
+  },
+  {
+    "class": "ChatController",
+    "rel_path": "controller/chat/ChatController.java",
+    "base_url": "",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/chat/history",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "myHistory"
+      },
+      {
+        "http": "POST",
+        "url": "/chat/upload-image",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "uploadChatImage"
+      },
+      {
+        "http": "GET",
+        "url": "/admin/chat/conversations",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "conversations"
+      },
+      {
+        "http": "GET",
+        "url": "/admin/chat/{username}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "history"
+      }
+    ]
+  },
+  {
+    "class": "ChatWsController",
+    "rel_path": "controller/chat/ChatWsController.java",
+    "base_url": "",
+    "endpoints": [
+      {
+        "http": "STOMP / WS",
+        "url": "/chat.send",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "customerSend"
+      },
+      {
+        "http": "STOMP / WS",
+        "url": "/chat.reply",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "staffReply"
+      }
+    ]
+  },
+  {
+    "class": "OrderController",
+    "rel_path": "controller/checkout/OrderController.java",
+    "base_url": "/orders",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/orders/statistics/overview",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getOrderOverview"
+      },
+      {
+        "http": "GET",
+        "url": "/orders/statistics/revenue",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getRevenueStatistics"
+      },
+      {
+        "http": "GET",
+        "url": "/orders/statistics/status",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getOrderStatusStatistics"
+      },
+      {
+        "http": "GET",
+        "url": "/orders/statistics/payment-status",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getPaymentStatusStatistics"
+      },
+      {
+        "http": "GET",
+        "url": "/orders/statistics/cancellation-rate",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getCancellationRate"
+      },
+      {
+        "http": "GET",
+        "url": "/orders/statistics/average-order-value",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getAverageOrderValue"
+      },
+      {
+        "http": "GET",
+        "url": "/orders",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getAllOrders"
+      },
+      {
+        "http": "GET",
+        "url": "/orders/my-orders",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getMyOrders"
+      },
+      {
+        "http": "GET",
+        "url": "/orders/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getOrderById"
+      },
+      {
+        "http": "POST",
+        "url": "/orders",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "createOrder"
+      },
+      {
+        "http": "DELETE",
+        "url": "/orders/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "deleteOrder"
+      }
+    ]
+  },
+  {
+    "class": "OrderItemController",
+    "rel_path": "controller/checkout/OrderItemController.java",
+    "base_url": "/orderItems",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/orderItems",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getAllOrderItems"
+      },
+      {
+        "http": "GET",
+        "url": "/orderItems/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getOrderItemById"
+      },
+      {
+        "http": "DELETE",
+        "url": "/orderItems/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "deleteOrderItem"
+      }
+    ]
+  },
+  {
+    "class": "PaymentMethodController",
+    "rel_path": "controller/checkout/PaymentMethodController.java",
+    "base_url": "/paymentMethods",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/paymentMethods",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getAllPaymentMethods"
+      },
+      {
+        "http": "GET",
+        "url": "/paymentMethods/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getPaymentMethodById"
+      },
+      {
+        "http": "POST",
+        "url": "/paymentMethods",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "createPaymentMethod"
+      },
+      {
+        "http": "PUT",
+        "url": "/paymentMethods/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "updatePaymentMethod"
+      },
+      {
+        "http": "DELETE",
+        "url": "/paymentMethods/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "deletePaymentMethod"
+      }
+    ]
+  },
+  {
+    "class": "PaymentTransactionController",
+    "rel_path": "controller/checkout/PaymentTransactionController.java",
+    "base_url": "/paymentTransactions",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/paymentTransactions",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getAllPaymentTransaction"
+      },
+      {
+        "http": "GET",
+        "url": "/paymentTransactions/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getPaymentTransactionById"
+      },
+      {
+        "http": "DELETE",
+        "url": "/paymentTransactions/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "deletePaymentTransaction"
+      }
+    ]
+  },
+  {
+    "class": "VNPayController",
+    "rel_path": "controller/checkout/VNPayController.java",
+    "base_url": "/payment",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/payment/vn-pay-callback",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "paymentReturn"
+      },
+      {
+        "http": "GET",
+        "url": "/payment/vn-pay-ipn",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "paymentIpn"
+      }
+    ]
+  },
+  {
+    "class": "NotificationController",
+    "rel_path": "controller/notification/NotificationController.java",
+    "base_url": "",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "list"
+      },
+      {
+        "http": "GET",
+        "url": "/unread-count",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "unread"
+      },
+      {
+        "http": "PATCH",
+        "url": "/{id}/read",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "read"
+      },
+      {
+        "http": "PATCH",
+        "url": "/read-all",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "readAll"
+      }
+    ]
+  },
+  {
+    "class": "ProductController",
+    "rel_path": "controller/product/ProductController.java",
+    "base_url": "/products",
+    "endpoints": [
+      {
+        "http": "POST",
+        "url": "/products",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "create"
+      },
+      {
+        "http": "GET",
+        "url": "/products",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getAll"
+      },
+      {
+        "http": "GET",
+        "url": "/products/options",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getOptions"
+      },
+      {
+        "http": "GET",
+        "url": "/products/paged",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getPage"
+      },
+      {
+        "http": "GET",
+        "url": "/products/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getById"
+      },
+      {
+        "http": "GET",
+        "url": "/products/new",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getNew"
+      },
+      {
+        "http": "PUT",
+        "url": "/products/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "update"
+      },
+      {
+        "http": "DELETE",
+        "url": "/products/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "delete"
+      }
+    ]
+  },
+  {
+    "class": "ProductImageUploadController",
+    "rel_path": "controller/product/ProductImageUploadController.java",
+    "base_url": "/products/images",
+    "endpoints": [
+      {
+        "http": "POST",
+        "url": "/products/images/upload",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "upload"
+      }
+    ]
+  },
+  {
+    "class": "ProductStatisticsController",
+    "rel_path": "controller/product/ProductStatisticsController.java",
+    "base_url": "/admin/dashboard/products",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/admin/dashboard/products",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getStatistics"
+      },
+      {
+        "http": "GET",
+        "url": "/admin/dashboard/products/stock-alerts",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getStockAlerts"
+      }
+    ]
+  },
+  {
+    "class": "ReturnRequestAdminController",
+    "rel_path": "controller/returns/ReturnRequestAdminController.java",
+    "base_url": "/admin/returns",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/admin/returns",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "searchReturnRequests"
+      },
+      {
+        "http": "GET",
+        "url": "/admin/returns/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getReturnRequestById"
+      },
+      {
+        "http": "PATCH",
+        "url": "/admin/returns/{id}/approve",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "approveReturnRequest"
+      },
+      {
+        "http": "PATCH",
+        "url": "/admin/returns/{id}/reject",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "rejectReturnRequest"
+      },
+      {
+        "http": "PATCH",
+        "url": "/admin/returns/{id}/handover",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "markHandedOver"
+      },
+      {
+        "http": "PATCH",
+        "url": "/admin/returns/{id}/extend-handover",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "extendHandoverDeadline"
+      },
+      {
+        "http": "PATCH",
+        "url": "/admin/returns/{id}/receive",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "receiveAtWarehouse"
+      },
+      {
+        "http": "PATCH",
+        "url": "/admin/returns/{id}/inspect",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "inspectReturnRequest"
+      },
+      {
+        "http": "POST",
+        "url": "/admin/returns/{id}/refund",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "executeRefund"
+      },
+      {
+        "http": "POST",
+        "url": "/admin/returns/{id}/refund",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "executeRefundJsonFallback"
+      },
+      {
+        "http": "POST",
+        "url": "/admin/returns/{id}/restock",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "restockReturnItems"
+      },
+      {
+        "http": "PATCH",
+        "url": "/admin/returns/{id}/overdue-note",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "recordOverdueNote"
+      },
+      {
+        "http": "PATCH",
+        "url": "/admin/returns/{id}/complete",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "completeReturnRequest"
+      },
+      {
+        "http": "GET",
+        "url": "/admin/returns/holidays",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getHolidaysByYear"
+      },
+      {
+        "http": "POST",
+        "url": "/admin/returns/holidays",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "createHoliday"
+      },
+      {
+        "http": "PUT",
+        "url": "/admin/returns/holidays/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "updateHoliday"
+      },
+      {
+        "http": "DELETE",
+        "url": "/admin/returns/holidays/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "deleteHoliday"
+      },
+      {
+        "http": "PATCH",
+        "url": "/admin/returns/{id}/contact-log",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "recordCustomerContactLog"
+      },
+      {
+        "http": "GET",
+        "url": "/admin/returns/dormant-reviews",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getDormantReviewRequests"
+      }
+    ]
+  },
+  {
+    "class": "ReturnRequestController",
+    "rel_path": "controller/returns/ReturnRequestController.java",
+    "base_url": "/returns",
+    "endpoints": [
+      {
+        "http": "POST",
+        "url": "/returns",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "createReturnRequest"
+      },
+      {
+        "http": "POST",
+        "url": "/returns",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "createWithImages"
+      },
+      {
+        "http": "GET",
+        "url": "/returns/my-requests",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getMyReturnRequests"
+      },
+      {
+        "http": "GET",
+        "url": "/returns/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getMyReturnRequestById"
+      },
+      {
+        "http": "PUT",
+        "url": "/returns/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "updateReturnRequest"
+      },
+      {
+        "http": "PUT",
+        "url": "/returns/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "updateReturnRequestWithImages"
+      },
+      {
+        "http": "PATCH",
+        "url": "/returns/{id}/cancel",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "cancelReturnRequest"
+      },
+      {
+        "http": "PATCH",
+        "url": "/returns/{id}/confirm-plan",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "confirmResolutionPlan"
+      },
+      {
+        "http": "POST",
+        "url": "/returns/{id}/confirm-resolution",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "confirmResolution"
+      }
+    ]
+  },
+  {
+    "class": "ReturnRequestGhnWebhookController",
+    "rel_path": "controller/returns/ReturnRequestGhnWebhookController.java",
+    "base_url": "/returns/webhooks",
+    "endpoints": [
+      {
+        "http": "POST",
+        "url": "/returns/webhooks/ghn",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "handleGhnWebhook"
+      }
+    ]
+  },
+  {
+    "class": "ReturnRequestStatisticsController",
+    "rel_path": "controller/returns/ReturnRequestStatisticsController.java",
+    "base_url": "/admin/returns/statistics",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/admin/returns/statistics/overview",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getOverviewStatistics"
+      },
+      {
+        "http": "GET",
+        "url": "/admin/returns/statistics/financial",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getFinancialStatistics"
+      },
+      {
+        "http": "GET",
+        "url": "/admin/returns/statistics/reasons",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getReasonStatistics"
+      },
+      {
+        "http": "GET",
+        "url": "/admin/returns/statistics/products",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getProductStatistics"
+      },
+      {
+        "http": "GET",
+        "url": "/admin/returns/statistics/sla-performance",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getSlaPerformanceStatistics"
+      },
+      {
+        "http": "GET",
+        "url": "/admin/returns/statistics/customer-risks",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getCustomerRiskStatistics"
+      }
+    ]
+  },
+  {
+    "class": "ProductReviewByProductController",
+    "rel_path": "controller/review/ProductReviewByProductController.java",
+    "base_url": "/products/{productId}/reviews",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/products/{productId}/reviews",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getReviews"
+      },
+      {
+        "http": "GET",
+        "url": "/products/{productId}/reviews/summary",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getSummary"
+      }
+    ]
+  },
+  {
+    "class": "ProductReviewController",
+    "rel_path": "controller/review/ProductReviewController.java",
+    "base_url": "/product-reviews",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/product-reviews",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getAll"
+      },
+      {
+        "http": "GET",
+        "url": "/product-reviews/admin/statistics",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getAdminStatistics"
+      },
+      {
+        "http": "POST",
+        "url": "/product-reviews/admin/ai-summary",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "generateAiSummary"
+      },
+      {
+        "http": "GET",
+        "url": "/product-reviews/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getById"
+      },
+      {
+        "http": "POST",
+        "url": "/product-reviews",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "create"
+      },
+      {
+        "http": "PUT",
+        "url": "/product-reviews/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "update"
+      },
+      {
+        "http": "DELETE",
+        "url": "/product-reviews/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "delete"
+      },
+      {
+        "http": "GET",
+        "url": "/product-reviews/product/{productId}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getByProduct"
+      },
+      {
+        "http": "GET",
+        "url": "/product-reviews/product/{productId}/summary",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getSummary"
+      },
+      {
+        "http": "GET",
+        "url": "/product-reviews/me",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getMyReviews"
+      },
+      {
+        "http": "GET",
+        "url": "/product-reviews/my-order-items",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getMyReviewableOrderItems"
+      }
+    ]
+  },
+  {
+    "class": "ProductReviewImageController",
+    "rel_path": "controller/review/ProductReviewImageController.java",
+    "base_url": "/product-review-images",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/product-review-images",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getAll"
+      },
+      {
+        "http": "GET",
+        "url": "/product-review-images/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getById"
+      },
+      {
+        "http": "POST",
+        "url": "/product-review-images",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "create"
+      },
+      {
+        "http": "POST",
+        "url": "/product-review-images/upload",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "upload"
+      },
+      {
+        "http": "PUT",
+        "url": "/product-review-images/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "update"
+      },
+      {
+        "http": "DELETE",
+        "url": "/product-review-images/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "delete"
+      },
+      {
+        "http": "GET",
+        "url": "/product-review-images/review/{reviewId}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getByReview"
+      }
+    ]
+  },
+  {
+    "class": "GhnController",
+    "rel_path": "controller/shipping/GhnController.java",
+    "base_url": "/shipping",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/shipping/provinces",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getProvinces"
+      },
+      {
+        "http": "GET",
+        "url": "/shipping/wards",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getWards"
+      },
+      {
+        "http": "POST",
+        "url": "/shipping/order-preview",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getGhnOrderPreview"
+      }
+    ]
+  },
+  {
+    "class": "SpecialOfferController",
+    "rel_path": "controller/specialoffer/SpecialOfferController.java",
+    "base_url": "/special-offers",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/special-offers",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getAll"
+      },
+      {
+        "http": "GET",
+        "url": "/special-offers/page",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getPage"
+      },
+      {
+        "http": "GET",
+        "url": "/special-offers/active",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getActive"
+      },
+      {
+        "http": "GET",
+        "url": "/special-offers/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getById"
+      },
+      {
+        "http": "POST",
+        "url": "/special-offers",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "create"
+      },
+      {
+        "http": "PUT",
+        "url": "/special-offers/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "update"
+      },
+      {
+        "http": "PATCH",
+        "url": "/special-offers/{id}/active",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "updateActive"
+      },
+      {
+        "http": "DELETE",
+        "url": "/special-offers/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "delete"
+      }
+    ]
+  },
+  {
+    "class": "SpecialOfferProductController",
+    "rel_path": "controller/specialoffer/SpecialOfferProductController.java",
+    "base_url": "/special-offer-products",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/special-offer-products",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getAll"
+      },
+      {
+        "http": "GET",
+        "url": "/special-offer-products/offer/{offerId}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getByOffer"
+      },
+      {
+        "http": "GET",
+        "url": "/special-offer-products/offer/{offerId}/page",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getByOfferPaginated"
+      },
+      {
+        "http": "GET",
+        "url": "/special-offer-products/product/{productId}/active",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getActiveByProduct"
+      },
+      {
+        "http": "GET",
+        "url": "/special-offer-products/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getById"
+      },
+      {
+        "http": "POST",
+        "url": "/special-offer-products",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "create"
+      },
+      {
+        "http": "POST",
+        "url": "/special-offer-products/batch",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "createBatch"
+      },
+      {
+        "http": "PUT",
+        "url": "/special-offer-products/offer/{offerId}/sync",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "syncByOffer"
+      },
+      {
+        "http": "PUT",
+        "url": "/special-offer-products/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "update"
+      },
+      {
+        "http": "DELETE",
+        "url": "/special-offer-products/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "delete"
+      },
+      {
+        "http": "DELETE",
+        "url": "/special-offer-products/offer/{offerId}/product/{productId}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "deleteByOfferAndProduct"
+      }
+    ]
+  },
+  {
+    "class": "UserAddressController",
+    "rel_path": "controller/user/UserAddressController.java",
+    "base_url": "/users",
+    "endpoints": [
+      {
+        "http": "POST",
+        "url": "/users/me/addresses",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "createAddress"
+      },
+      {
+        "http": "GET",
+        "url": "/users/me/addresses",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getMyAddresses"
+      },
+      {
+        "http": "GET",
+        "url": "/users/me/addresses/default",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getDefaultAddress"
+      },
+      {
+        "http": "GET",
+        "url": "/users/me/addresses/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getMyAddressById"
+      },
+      {
+        "http": "PUT",
+        "url": "/users/me/addresses/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "updateAddress"
+      },
+      {
+        "http": "DELETE",
+        "url": "/users/me/addresses/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "deleteAddress"
+      },
+      {
+        "http": "PATCH",
+        "url": "/users/me/addresses/{id}/default",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "setDefaultAddress"
+      },
+      {
+        "http": "GET",
+        "url": "/users/{userId}/addresses",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getUserAddressesByAdmin"
+      },
+      {
+        "http": "POST",
+        "url": "/users/{userId}/addresses",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "createAddressForUser"
+      },
+      {
+        "http": "GET",
+        "url": "/users/{userId}/addresses/{addressId}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getUserAddressByIdByAdmin"
+      }
+    ]
+  },
+  {
+    "class": "UserBehaviorController",
+    "rel_path": "controller/user/UserBehaviorController.java",
+    "base_url": "/behaviors",
+    "endpoints": [
+      {
+        "http": "POST",
+        "url": "/behaviors",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "track"
+      },
+      {
+        "http": "POST",
+        "url": "/behaviors/batch",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "trackBatch"
+      },
+      {
+        "http": "GET",
+        "url": "/behaviors/me/top-products",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "topProducts"
+      },
+      {
+        "http": "GET",
+        "url": "/behaviors/me/preferences",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getPreferences"
+      }
+    ]
+  },
+  {
+    "class": "UserController",
+    "rel_path": "controller/user/UserController.java",
+    "base_url": "/users",
+    "endpoints": [
+      {
+        "http": "POST",
+        "url": "/users",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "createUser"
+      },
+      {
+        "http": "GET",
+        "url": "/users/info/current",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getCurrentUserInfo"
+      },
+      {
+        "http": "POST",
+        "url": "/users",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "createUserMultipart"
+      },
+      {
+        "http": "GET",
+        "url": "/users",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getAllUsers"
+      },
+      {
+        "http": "GET",
+        "url": "/users/all",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getAllUsersUnpaged"
+      },
+      {
+        "http": "GET",
+        "url": "/users/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getUserById"
+      },
+      {
+        "http": "PUT",
+        "url": "/users/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "updateUser"
+      },
+      {
+        "http": "PUT",
+        "url": "/users/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "updateUserMultipart"
+      },
+      {
+        "http": "DELETE",
+        "url": "/users/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "deleteUser"
+      },
+      {
+        "http": "DELETE",
+        "url": "/users/info",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "deleteCurrentUser"
+      },
+      {
+        "http": "GET",
+        "url": "/users/info",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getCurrentUser"
+      },
+      {
+        "http": "PUT",
+        "url": "/users/info",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "updateCurrentUserInfo"
+      },
+      {
+        "http": "PUT",
+        "url": "/users/info",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "updateCurrentUserMultipart"
+      },
+      {
+        "http": "PUT",
+        "url": "/users/change-password",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "changePassword"
+      },
+      {
+        "http": "POST",
+        "url": "/users/avatar",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "uploadCurrentAvatar"
+      },
+      {
+        "http": "POST",
+        "url": "/users/{id}/avatar",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "uploadAvatar"
+      },
+      {
+        "http": "DELETE",
+        "url": "/users/avatar",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "deleteCurrentAvatar"
+      },
+      {
+        "http": "DELETE",
+        "url": "/users/{id}/avatar",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "deleteAvatar"
+      }
+    ]
+  },
+  {
+    "class": "UserPreferenceController",
+    "rel_path": "controller/user/UserPreferenceController.java",
+    "base_url": "/user-preferences",
+    "endpoints": [
+      {
+        "http": "GET",
+        "url": "/user-preferences/me/scores",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getMyScores"
+      },
+      {
+        "http": "GET",
+        "url": "/user-preferences/{userId}/scores",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getUserScores"
+      }
+    ]
+  },
+  {
+    "class": "VoucherController",
+    "rel_path": "controller/voucher/VoucherController.java",
+    "base_url": "/vouchers",
+    "endpoints": [
+      {
+        "http": "POST",
+        "url": "/vouchers/validate",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "validateVoucher"
+      },
+      {
+        "http": "GET",
+        "url": "/vouchers/available",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getAvailableVouchers"
+      },
+      {
+        "http": "GET",
+        "url": "/vouchers/my-vouchers",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getMyVouchers"
+      },
+      {
+        "http": "POST",
+        "url": "/vouchers/{id}/claim",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "claimVoucher"
+      },
+      {
+        "http": "POST",
+        "url": "/vouchers/claim-code",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "claimVoucherByCode"
+      },
+      {
+        "http": "POST",
+        "url": "/vouchers/admin",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "createVoucher"
+      },
+      {
+        "http": "GET",
+        "url": "/vouchers/admin",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "getAllVouchers"
+      },
+      {
+        "http": "PATCH",
+        "url": "/vouchers/admin/{id}/toggle",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "toggleVoucherStatus"
+      },
+      {
+        "http": "PUT",
+        "url": "/vouchers/admin/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "updateVoucher"
+      },
+      {
+        "http": "DELETE",
+        "url": "/vouchers/admin/{id}",
+        "preauth": "Mặc định (SecurityConfig)",
+        "method": "deleteVoucher"
+      }
+    ]
+  }
+]
