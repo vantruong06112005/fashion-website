@@ -1,4 +1,4 @@
-package iuh.fit.fashionwebsite.dto.request.specialoffer;
+package iuh.fit.fashionwebsite.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
 import jakarta.validation.Valid;
