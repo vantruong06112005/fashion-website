@@ -123,4 +123,60 @@ class ReturnRequestPolicyTest {
         AppException overAccepted = assertThrows(AppException.class, item::validateItemState);
         assertSame(ReturnRequestErrorCode.INVALID_RESTOCK_QUANTITY, overAccepted.getErrorCode());
     }
+
+    /**
+     * Kiểm thử mô hình 4 bảng con 3NF trên {@link ReturnRequest}:
+     * truy cập an toàn khi {@code shipment}, {@code settlement}, {@code slaTracking} bị {@code null};
+     * không sinh bản ghi rỗng khi gán {@code null}; đồng bộ hai chiều {@code contactLogs <-> staffContactLog}
+     * và đồng bộ {@code resolvedAt <-> completedAt}.
+     */
+    @Test
+    void normalizedChildTablesSupportNullSafeDelegatesAndContactLogSync() {
+        LocalDateTime now = LocalDateTime.of(2026, 11, 30, 14, 0);
+        ReturnRequest req = new ReturnRequest();
+        req.setShipment(null);
+        req.setSettlement(null);
+        req.setSlaTracking(null);
+
+        assertNull(req.getReturnTrackingCode());
+        assertNull(req.getBankName());
+        assertNull(req.getIsOverdue());
+        assertNull(req.getStaffContactLog());
+
+        // Gán null khi chưa có bản ghi con -> không tạo shipment/settlement rỗng.
+        req.setReturnTrackingCode(null);
+        req.setBankName(null);
+        assertNull(req.getShipment());
+        assertNull(req.getSettlement());
+
+        // Khi gán giá trị thật hoặc @PrePersist, bản ghi con tự khởi tạo và gắn quan hệ 2 chiều.
+        req.setReturnTrackingCode("GHN-RET-123");
+        req.setBankAccountNumber("9876543210");
+        req.setHandedOverToShipperAt(now);
+        req.appendContactLogEntry(10L, "STAFF_CONTACT", "[30/11/2026 14:00 - staff01]: Đã gọi khách");
+        req.setStaffContactLog("[30/11/2026 14:00 - staff01]: Đã gọi khách\n[30/11/2026 14:15 - Nhập kho]: Đã nhập 1 áo");
+        req.requireReturnOnly();
+
+        assertSame(req, req.getShipment().getReturnRequest());
+        assertEquals("GHN-RET-123", req.getShipment().getReturnTrackingCode());
+        assertEquals(now, req.getHandedOverAt());
+        assertSame(req, req.getSettlement().getReturnRequest());
+        assertEquals("9876543210", req.getSettlement().getAccountNumber());
+        assertFalse(req.getIsOverdue());
+        assertEquals(2, req.getContactLogs().size());
+        assertEquals(10L, req.getContactLogs().getFirst().getStaffId());
+        assertEquals("STAFF_CONTACT", req.getContactLogs().getFirst().getActionType());
+        assertTrue(req.getStaffContactLog().contains("Đã nhập 1 áo"));
+
+        // Đồng bộ resolvedAt <-> completedAt
+        req.setResolvedAt(now.plusDays(1));
+        assertEquals(now.plusDays(1), req.getCompletedAt());
+        assertEquals(now.plusDays(1), req.getResolvedAt());
+
+        // Chỉ hỗ trợ RETURN
+        ReturnRequest compat = ReturnRequest.builder().requestType(null).build();
+        compat.setRequestType(null);
+        assertEquals(ReturnRequestType.RETURN, compat.getRequestType());
+        assertEquals(ReturnRequestType.RETURN, req.getRequestType());
+    }
 }

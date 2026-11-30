@@ -522,11 +522,7 @@ public class ReturnRequestShippingService {
                 now.format(CONTACT_LOG_FORMATTER),
                 actionLabel,
                 note);
-        String existingLog = returnRequest.getStaffContactLog();
-        String updatedLog = (existingLog == null || existingLog.isBlank())
-                ? entry
-                : existingLog + "\n" + entry;
-        returnRequest.setStaffContactLog(updatedLog);
+        returnRequest.appendContactLogEntry(null, actionLabel, entry);
     }
 
     private void publishStatusEvent(ReturnRequest returnRequest, String action, String message, LocalDateTime now) {

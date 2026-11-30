@@ -1101,8 +1101,8 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
                 staffName,
                 request.getContactNote().trim());
 
-        // Nối tiếp dòng nhật ký mới xuống dưới để bảo toàn toàn bộ lịch sử các lần gọi điện/liên hệ trước đó.
-        appendStaffContactLogEntry(returnRequest, entry);
+        // Ghi nhận một dòng nhật ký mới vào bảng return_request_contact_logs (1-N) kèm staffId.
+        returnRequest.appendContactLogEntry(staff != null ? staff.getId() : null, "STAFF_CONTACT", entry);
 
         ReturnRequest saved = returnRequestRepository.save(returnRequest);
         publishStatusEvent(saved, "CUSTOMER_CONTACT_LOG_RECORDED", entry, now);
@@ -1222,21 +1222,7 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
                 now.format(CONTACT_LOG_FORMATTER),
                 actionLabel,
                 note);
-        appendStaffContactLogEntry(returnRequest, entry);
-    }
-
-    /**
-     * Chức năng: Nối tiếp một dòng nhật ký mới vào trường {@code staffContactLog} mà không làm mất lịch sử trước đó.
-     *
-     * @param returnRequest Phiếu trả hàng cần cập nhật nhật ký.
-     * @param entry         Chuỗi nhật ký đã định dạng sẵn.
-     */
-    private void appendStaffContactLogEntry(ReturnRequest returnRequest, String entry) {
-        String existingLog = returnRequest.getStaffContactLog();
-        String updatedLog = (existingLog == null || existingLog.isBlank())
-                ? entry
-                : existingLog + "\n" + entry;
-        returnRequest.setStaffContactLog(updatedLog);
+        returnRequest.appendContactLogEntry(null, actionLabel, entry);
     }
 
     /**

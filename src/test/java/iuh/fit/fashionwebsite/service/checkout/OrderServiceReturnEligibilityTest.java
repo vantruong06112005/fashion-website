@@ -62,6 +62,7 @@ class OrderServiceReturnEligibilityTest {
     @Mock private VNPayService vnPayService;
     @Mock private CartService cartService;
     @Mock private VoucherService voucherService;
+    @Mock private VoucherUsageRepository voucherUsageRepository;
     @Mock private ReturnRequestItemRepository returnRequestItemRepository;
 
     private OrderService orderService;
@@ -96,6 +97,7 @@ class OrderServiceReturnEligibilityTest {
                 vnPayService,
                 cartService,
                 voucherService,
+                voucherUsageRepository,
                 returnRequestItemRepository,
                 new ReturnRefundCalculator(),
                 FIXED_CLOCK
