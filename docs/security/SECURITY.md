@@ -64,7 +64,7 @@ Hệ thống xây dựng theo mô hình **Resource Server** dựa trên **Spring
                   ├── 1. CORS (whitelist origin) & CSRF Disabled (RESTful API, không dùng cookie)
                   │
                   ├── 2. Custom BearerTokenResolver:
-                  │      - Bỏ qua header Bearer đối với đường dẫn /auth/**
+                  │      - Bỏ qua header Bearer đối với /auth/**, /ws/**, /returns/webhooks/**
                   │      - Trích xuất token cho các API tài nguyên (/users/**, /orders/**, ...)
                   │
                   └── 3. OAuth2 Resource Server -> CustomJwtDecoder:
@@ -106,7 +106,10 @@ public PasswordEncoder passwordEncoder() {
 ### B. Phân quyền Endpoint
 
 **Tầng 1 — `authorizeHttpRequests` (SecurityConfig):**
-* `/auth/**` → `permitAll`: đăng nhập, đăng ký (`/register`), cấp lại token (`/refresh`), đăng xuất (`/logout`), kiểm tra token (`/introspect`).
+* `/auth/**`, `/ws/**` → `permitAll`: đăng nhập, đăng ký, refresh, logout, Google OAuth2 và bắt tay WebSocket STOMP (WebSocket sau đó được bảo vệ ở tầng STOMP bởi `WebSocketAuthInterceptor`).
+* `/payment/vn-pay-callback`, `/payment/vn-pay-ipn`, `/returns/webhooks/**` → `permitAll`: webhook/callback từ cổng thanh toán VNPay và đơn vị vận chuyển GHN.
+* `GET /products/**`, `GET /categories/**`, `GET /vouchers/available`, `GET /shipping/provinces`, `GET /shipping/wards` → `permitAll`: dữ liệu công khai cho khách xem hàng.
+* `/admin/chat/**`, `/api/admin/chat/**` → `.hasAnyRole("ADMIN", "STAFF")`: kênh quản lý chat hỗ trợ khách hàng.
 * `.anyRequest().authenticated()`: mọi API còn lại bắt buộc có Access Token hợp lệ.
 
 **Tầng 2 — `@PreAuthorize` trên `UserController`:**
@@ -130,8 +133,8 @@ BearerTokenResolver bearerTokenResolver() {
     DefaultBearerTokenResolver delegate = new DefaultBearerTokenResolver();
     return request -> {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        // Bỏ qua header Bearer đối với toàn bộ các endpoint /auth/**
-        if (path.startsWith("/auth/")) {
+        // Bỏ qua header Bearer đối với các endpoint công khai /auth/**, /ws/**, /returns/webhooks/**
+        if (path.startsWith("/auth/") || path.startsWith("/ws") || path.startsWith("/returns/webhooks/")) {
             return null;
         }
         return delegate.resolve(request);
@@ -165,6 +168,18 @@ configuration.setMaxAge(3600L);
 * **Không** dùng `*` cho origin. Thêm domain frontend mới bằng cách sửa biến `CORS_ALLOWED_ORIGINS` (ví dụ `https://shop.example.com,http://localhost:5173`).
 * Nếu sau này chuyển sang lưu token trong **cookie HttpOnly**, cần bật lại `allowCredentials(true)` **và** bật CSRF protection.
 
+### F. Bảo mật WebSocket STOMP (`WebSocketAuthInterceptor` & `WsSecurityUtils`)
+Đường dẫn: `src/main/java/iuh/fit/fashionwebsite/security/WebSocketAuthInterceptor.java`.
+
+Vì endpoint `/ws/**` phải cấu hình `permitAll()` ở tầng HTTP để cho phép bắt tay (handshake) ban đầu, hệ thống bảo vệ kênh truyền thời gian thực ngay tại **tầng STOMP** thông qua `ChannelInterceptor`:
+* **Khi `StompCommand.CONNECT`:**
+  1. Lấy native header `Authorization` (dạng `Bearer <access_token>`). Nếu thiếu hoặc sai định dạng → ném `MessagingException("Thiếu token")` và ngắt kết nối ngay.
+  2. Gọi `jwtDecoder.decode(token)` (`CustomJwtDecoder`) để kiểm tra chữ ký, thời hạn, `type = ACCESS` và blacklist `jti`.
+  3. Dùng `jwtAuthenticationConverter.convert(jwt)` gắn đối tượng `Authentication` (`Principal`) vào phiên WebSocket (`accessor.setUser(...)`).
+* **Khi `StompCommand.SUBSCRIBE`:**
+  1. Kiểm tra `accessor.getUser() != null` (chưa xác thực → từ chối).
+  2. Nếu client đăng ký kênh quản trị `/topic/admin/**`, gọi `WsSecurityUtils.isStaffOrAdmin(principal)` kiểm tra quyền `ROLE_ADMIN` hoặc `ROLE_STAFF`. Nếu là `CUSTOMER` → ném `MessagingException("Không có quyền subscribe")`.
+
 ---
 
 ## 3. Cấu Trúc & Vòng Đời Của Token
@@ -183,7 +198,7 @@ jwt.refreshable-duration=604800
 | :--- | :--- | :--- |
 | **Thời hạn sống** | **15 phút** (Short-lived) | **7 ngày** (Long-lived) |
 | **Nơi sử dụng** | Gửi kèm mọi API tài nguyên (`Authorization: Bearer ...`) | **Chỉ dùng duy nhất** tại `POST /auth/refresh` |
-| **Quy trình xác thực** | **Stateless 100% in-memory**, không query DB | **Stateful**: Query DB kiểm tra user & blacklist |
+| **Quy trình xác thực** | Giải mã in-memory + 1 truy vấn khóa chính `existsById(jti)` kiểm tra blacklist (không query `users`) | **Stateful**: Query DB kiểm tra `users` & blacklist `invalidated_tokens` |
 | **Claim `type`** | `ACCESS` | `REFRESH` |
 | **Claim `scope`** | Chứa role (`CUSTOMER`, `STAFF`, `ADMIN`) | Không chứa role (tối thiểu thông tin) |
 
