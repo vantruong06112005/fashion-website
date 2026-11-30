@@ -22,6 +22,14 @@ public interface ProductReviewRepository extends JpaRepository<ProductReview, Lo
     // Kiểm tra dòng sản phẩm trong đơn hàng đã được đánh giá chưa (chặn đánh giá trùng theo orderItemId)
     boolean existsByOrderItemId(Long orderItemId);
 
+    // Lấy đánh giá công khai của một sản phẩm (chỉ lấy đánh giá không bị ẩn), có phân trang (kèm user và orderItem để tránh N+1)
+    @EntityGraph(attributePaths = {"user", "orderItem"})
+    Page<ProductReview> findByProductIdAndHiddenFalse(Long productId, Pageable pageable);
+
+    // Lấy đánh giá công khai của một sản phẩm theo đúng số sao (chỉ lấy đánh giá không bị ẩn), có phân trang (kèm user và orderItem)
+    @EntityGraph(attributePaths = {"user", "orderItem"})
+    Page<ProductReview> findByProductIdAndRatingAndHiddenFalse(Long productId, int rating, Pageable pageable);
+
     // Lấy đánh giá của một sản phẩm, có phân trang (kèm user và orderItem để tránh N+1)
     @EntityGraph(attributePaths = {"user", "orderItem"})
     Page<ProductReview> findByProductId(Long productId, Pageable pageable);
@@ -49,8 +57,8 @@ public interface ProductReviewRepository extends JpaRepository<ProductReview, Lo
     List<OrderItem> findDeliveredOrderItemsForReview(@Param("userId") Long userId,
                                                      @Param("orderId") Long orderId);
 
-    // Lấy tất cả đánh giá trong khoảng thời gian có kèm user và orderItem (cho Admin)
-    @EntityGraph(attributePaths = {"user", "orderItem", "images"})
+    // Lấy tất cả đánh giá trong khoảng thời gian có kèm user và orderItem (cho Admin - không lọc isHidden để vẫn thấy đánh giá đã ẩn)
+    @EntityGraph(attributePaths = {"user", "product", "orderItem", "images"})
     @Query("SELECT r FROM ProductReview r WHERE (:from IS NULL OR r.createdAt >= :from) AND (:to IS NULL OR r.createdAt <= :to) ORDER BY r.createdAt DESC")
     List<ProductReview> findAllByCreatedAtBetween(@Param("from") java.time.LocalDateTime from,
                                                   @Param("to") java.time.LocalDateTime to);
@@ -58,14 +66,17 @@ public interface ProductReviewRepository extends JpaRepository<ProductReview, Lo
     // Kiểm tra người dùng đã đánh giá sản phẩm này chưa, dùng để chặn đánh giá trùng
     boolean existsByUserIdAndProductId(Long userId, Long productId);
 
-    // Tính điểm trung bình của sản phẩm (trả về null nếu chưa có đánh giá nào)
-    @Query("SELECT AVG(r.rating) FROM ProductReview r WHERE r.product.id = :productId")
+    // Tính điểm trung bình công khai của sản phẩm (chỉ tính đánh giá không bị ẩn, trả về null nếu chưa có đánh giá nào)
+    @Query("SELECT AVG(r.rating) FROM ProductReview r WHERE r.product.id = :productId AND r.hidden = false")
     Double findAverageRating(@Param("productId") Long productId);
 
-    // Đếm số lượt đánh giá theo từng mức sao: mỗi dòng là [số sao, số lượt]
+    // Đếm số lượt đánh giá công khai theo từng mức sao (chỉ tính đánh giá không bị ẩn): mỗi dòng là [số sao, số lượt]
     @Query("SELECT r.rating, COUNT(r) FROM ProductReview r " +
-            "WHERE r.product.id = :productId GROUP BY r.rating")
+            "WHERE r.product.id = :productId AND r.hidden = false GROUP BY r.rating")
     List<Object[]> countByRating(@Param("productId") Long productId);
+
+    // Đếm tổng số đánh giá công khai của một sản phẩm (chỉ đếm đánh giá không bị ẩn)
+    long countByProductIdAndHiddenFalse(Long productId);
 
     // Đếm tổng số đánh giá của một sản phẩm
     long countByProductId(Long productId);

@@ -54,6 +54,21 @@ public class UserSoftDeleteSchemaInitializer implements ApplicationRunner {
         } catch (Exception e) {
             log.warn("Không thể tự động điều chỉnh cấu trúc bảng users (có thể đã tồn tại): {}", e.getMessage());
         }
+
+        try {
+            jdbcTemplate.execute("ALTER TABLE product_reviews " +
+                    "ADD COLUMN IF NOT EXISTS report_count INT NOT NULL DEFAULT 0, " +
+                    "ADD COLUMN IF NOT EXISTS report_reason VARCHAR(30) NULL, " +
+                    "ADD COLUMN IF NOT EXISTS report_note VARCHAR(500) NULL, " +
+                    "ADD COLUMN IF NOT EXISTS reported_at DATETIME NULL, " +
+                    "ADD COLUMN IF NOT EXISTS is_hidden BOOLEAN NOT NULL DEFAULT FALSE, " +
+                    "ADD COLUMN IF NOT EXISTS handled_by BIGINT NULL, " +
+                    "ADD COLUMN IF NOT EXISTS handle_note VARCHAR(500) NULL, " +
+                    "ADD COLUMN IF NOT EXISTS deleted_at DATETIME NULL");
+            log.info("Khởi tạo các cột báo cáo và xử lý vi phạm cho bảng product_reviews thành công.");
+        } catch (Exception e) {
+            log.warn("Không thể tự động điều chỉnh bảng product_reviews (có thể đã tồn tại): {}", e.getMessage());
+        }
     }
 
     private void dropLegacyUniqueIndexes() {
