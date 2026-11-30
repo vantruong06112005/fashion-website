@@ -82,6 +82,10 @@ public class ReturnRequestRetentionCleanupService {
         // Xóa vật lý theo thứ tự từ bảng con lên bảng cha để tránh vi phạm khóa ngoại và bỏ qua @SQLDelete xóa mềm.
         returnRequestImageRepository.hardDeleteByReturnRequestId(returnRequestId);
         returnRequestItemRepository.hardDeleteByReturnRequestId(returnRequestId);
+        returnRequestRepository.hardDeleteContactLogsByReturnRequestId(returnRequestId);
+        returnRequestRepository.hardDeleteShipmentByReturnRequestId(returnRequestId);
+        returnRequestRepository.hardDeleteSettlementByReturnRequestId(returnRequestId);
+        returnRequestRepository.hardDeleteSlaTrackingByReturnRequestId(returnRequestId);
         int deletedRows = returnRequestRepository.hardDeleteById(returnRequestId);
         if (deletedRows <= 0) {
             return false;

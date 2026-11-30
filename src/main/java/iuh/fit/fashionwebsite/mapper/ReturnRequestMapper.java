@@ -92,6 +92,11 @@ public interface ReturnRequestMapper {
     @Mapping(target = "refundedBy", ignore = true)
     @Mapping(target = "restockedBy", ignore = true)
     @Mapping(target = "deletedAt", ignore = true)
+    // Bỏ qua 4 thực thể con 3NF để MapStruct ánh xạ trực tiếp qua các setter phẳng tương thích ngược của ReturnRequest.
+    @Mapping(target = "shipment", ignore = true)
+    @Mapping(target = "settlement", ignore = true)
+    @Mapping(target = "slaTracking", ignore = true)
+    @Mapping(target = "contactLogs", ignore = true)
     @Mapping(target = "images", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)

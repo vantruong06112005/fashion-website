@@ -7,6 +7,7 @@ import iuh.fit.fashionwebsite.enums.ShippingProvider;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -20,8 +21,10 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Repository thao tác dữ liệu bảng phiếu trả hàng (return_requests).
- * Cung cấp các hàm truy vấn gắn với userId và cơ chế khóa bi quan chống xung đột đồng thời.
+ * Repository thao tác dữ liệu bảng phiếu trả hàng ({@code return_requests}) và các bảng liên kết 3NF
+ * ({@code return_request_shipments}, {@code return_request_settlements}, {@code return_request_sla_trackings},
+ * {@code return_request_contact_logs}).
+ * Cung cấp các hàm truy vấn gắn với {@code userId}, cơ chế nạp sẵn chống N+1 và khóa ghi bi quan chống xung đột đồng thời.
  */
 @Repository
 public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Long> {
@@ -33,7 +36,8 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
      * @param pageable Thông tin phân trang và sắp xếp (số trang, kích thước trang, thứ tự).
      * @return Trang dữ liệu {@link Page}&lt;{@link ReturnRequest}&gt; thuộc về khách hàng.
      */
-    // Lấy danh sách phiếu trả hàng của một khách, có phân trang.
+    // Nạp sẵn các bảng 1-1 và Order trong cùng câu truy vấn để tránh N+1 khi map ra DTO.
+    @EntityGraph(attributePaths = {"shipment", "settlement", "slaTracking", "order", "contactLogs"})
     Page<ReturnRequest> findByUserId(Long userId, Pageable pageable);
 
     /**
@@ -43,7 +47,7 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
      * @param userId Mã ID khách hàng sở hữu phiếu.
      * @return {@link Optional}&lt;{@link ReturnRequest}&gt; (rỗng nếu không tồn tại hoặc thuộc người khác).
      */
-    // Tìm phiếu trả hàng thuộc đúng khách hàng.
+    @EntityGraph(attributePaths = {"shipment", "settlement", "slaTracking", "order", "contactLogs"})
     Optional<ReturnRequest> findByIdAndUserId(Long id, Long userId);
 
     /**
@@ -54,7 +58,7 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
      * @param userId Mã ID khách hàng sở hữu phiếu.
      * @return {@link Optional}&lt;{@link ReturnRequest}&gt; đã được khóa và tải sẵn thông tin Order liên quan.
      */
-    // Tìm và khóa phiếu trả hàng thuộc đúng khách hàng để tránh thao tác chỉnh sửa/hủy đồng thời.
+    // Không fetch các bảng @OneToOne(mappedBy) trong câu @Lock để tránh FollowOnLockingAction trên Hibernate 7.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from ReturnRequest r join fetch r.order where r.id = :id and r.user.id = :userId")
     Optional<ReturnRequest> findOwnedReturnRequestForUpdate(@Param("id") Long id, @Param("userId") Long userId);
@@ -65,7 +69,6 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
      * @param returnCode Chuỗi mã phiếu trả hàng (dạng RT...).
      * @return true nếu đã tồn tại, false nếu chưa.
      */
-    // Kiểm tra mã phiếu trả hàng đã tồn tại hay chưa.
     boolean existsByReturnCode(String returnCode);
 
     /**
@@ -74,6 +77,7 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
      * @param returnCode Chuỗi mã phiếu trả hàng.
      * @return {@link Optional}&lt;{@link ReturnRequest}&gt; tương ứng.
      */
+    @EntityGraph(attributePaths = {"shipment", "settlement", "slaTracking", "order", "contactLogs"})
     Optional<ReturnRequest> findByReturnCode(String returnCode);
 
     /**
@@ -83,35 +87,44 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
      * @param id Mã ID phiếu trả hàng.
      * @return {@link Optional}&lt;{@link ReturnRequest}&gt; đã khóa kèm thông tin Order.
      */
-    // Khóa ghi bi quan (SELECT ... FOR UPDATE) để chống double-click hoặc hai nhân viên duyệt/hoàn tiền/nhập kho trùng lúc.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from ReturnRequest r join fetch r.order where r.id = :id")
     Optional<ReturnRequest> findByIdForUpdate(@Param("id") Long id);
 
     /**
-     * Chức năng: Tải trước phiếu trả hàng cùng danh sách dòng sản phẩm và biến thể (không giữ khóa ghi)
+     * Chức năng: Tải trước phiếu trả hàng cùng danh sách dòng sản phẩm, biến thể và thông tin giao vận (không giữ khóa ghi)
      * để chuẩn bị dữ liệu kích thước/khối lượng gọi API GHN bên ngoài transaction khóa bi quan.
      *
      * @param id Mã ID phiếu trả hàng cần chuẩn bị tạo vận đơn chiều hoàn.
-     * @return {@link Optional}&lt;{@link ReturnRequest}&gt; đã nạp sẵn {@code items}, {@code orderItem} và {@code productVariant}.
+     * @return {@link Optional}&lt;{@link ReturnRequest}&gt; đã nạp sẵn {@code items}, {@code orderItem}, {@code productVariant} và các bảng 1-1.
      */
-    @Query("select distinct r from ReturnRequest r " +
-            "left join fetch r.items i " +
-            "left join fetch i.orderItem oi " +
-            "left join fetch i.oldVariant " +
-            "left join fetch oi.productVariant " +
-            "where r.id = :id")
+    @Query("""
+            select distinct r from ReturnRequest r
+            left join fetch r.order
+            left join fetch r.shipment
+            left join fetch r.settlement
+            left join fetch r.slaTracking
+            left join fetch r.items i
+            left join fetch i.orderItem oi
+            left join fetch i.oldVariant
+            left join fetch oi.productVariant
+            where r.id = :id
+            """)
     Optional<ReturnRequest> findByIdWithItemsForShipping(@Param("id") Long id);
 
     /**
      * Chức năng: Tìm và khóa bi quan ({@code PESSIMISTIC_WRITE}) phiếu trả hàng theo mã vận đơn chiều hoàn
-     * để xử lý đồng bộ trạng thái từ Webhook GHN hoặc tác vụ chạy nền an toàn, chống xử lý trùng lặp.
+     * trong bảng {@code return_request_shipments} để đồng bộ Webhook GHN hoặc tác vụ chạy nền an toàn.
      *
      * @param trackingCode Mã vận đơn chiều hoàn ({@code return_tracking_code}).
-     * @return {@link Optional}&lt;{@link ReturnRequest}&gt; đã khóa kèm {@code user} để phát sự kiện thông báo.
+     * @return {@link Optional}&lt;{@link ReturnRequest}&gt; đã khóa kèm {@code shipment}, {@code settlement}, {@code slaTracking} và {@code user}.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select r from ReturnRequest r left join fetch r.user where r.returnTrackingCode = :trackingCode")
+    @Query("""
+            select r from ReturnRequest r
+            join r.shipment sh
+            where sh.returnTrackingCode = :trackingCode
+            """)
     Optional<ReturnRequest> findByReturnTrackingCodeForUpdate(@Param("trackingCode") String trackingCode);
 
     /**
@@ -124,10 +137,13 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
      */
     @Query("""
             select r from ReturnRequest r
+            join fetch r.shipment sh
+            left join fetch r.settlement
+            left join fetch r.slaTracking
             where r.status = :status
-              and r.returnShippingProvider = :provider
-              and r.returnTrackingCode is not null
-              and r.returnTrackingCode not like 'GHN-RET-DEMO-%'
+              and sh.returnShippingProvider = :provider
+              and sh.returnTrackingCode is not null
+              and sh.returnTrackingCode not like 'GHN-RET-DEMO-%'
             """)
     List<ReturnRequest> findActiveGhnReturnRequestsForSync(
             @Param("status") ReturnRequestStatus status,
@@ -143,12 +159,13 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
      * @param pageable  Thông tin phân trang và sắp xếp.
      * @return Trang dữ liệu {@link Page}&lt;{@link ReturnRequest}&gt;.
      */
-    // Dùng mệnh đề (:param is null or ...) để hỗ trợ lọc động nhiều tiêu chí tùy chọn trên cùng một câu truy vấn JPQL.
+    @EntityGraph(attributePaths = {"shipment", "settlement", "slaTracking", "order", "contactLogs"})
     @Query("""
             select r from ReturnRequest r
+            left join r.slaTracking sla
             where (:status is null or r.status = :status)
               and (:orderCode is null or lower(r.order.orderCode) like lower(concat('%', :orderCode, '%')))
-              and (:isOverdue is null or r.isOverdue = :isOverdue)
+              and (:isOverdue is null or coalesce(sla.isOverdue, false) = :isOverdue)
             """)
     Page<ReturnRequest> searchForAdmin(
             @Param("status") ReturnRequestStatus status,
@@ -157,28 +174,37 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
             Pageable pageable);
 
     /**
-     * Chức năng: Kiểm tra mã giao dịch hoàn tiền đã được gắn cho phiếu trả hàng khác hay chưa.
+     * Chức năng: Kiểm tra mã giao dịch hoàn tiền đã được gắn cho phiếu trả hàng khác hay chưa trong bảng {@code return_request_settlements}.
      *
      * @param refundTransactionCode Mã giao dịch ngân hàng / ủy nhiệm chi.
      * @param id                    ID phiếu hiện tại (loại trừ).
      * @return true nếu đã tồn tại trên phiếu khác.
      */
-    // Loại trừ chính ID phiếu hiện tại (IdNot) để cho phép cập nhật lại thông tin mà không báo trùng mã giao dịch với chính nó.
-    boolean existsByRefundTransactionCodeAndIdNot(String refundTransactionCode, Long id);
+    @Query("""
+            select (count(r) > 0) from ReturnRequest r
+            join r.settlement st
+            where st.refundTransactionCode = :refundTransactionCode
+              and r.id <> :id
+            """)
+    boolean existsByRefundTransactionCodeAndIdNot(
+            @Param("refundTransactionCode") String refundTransactionCode,
+            @Param("id") Long id
+    );
 
     /**
      * Chức năng: Lấy danh sách phiếu trả hàng đang ở các bước thuộc trách nhiệm xử lý của cửa hàng
      * (chờ duyệt, đang kiểm tra, chờ hoàn tiền) và chưa bị gắn cờ quá hạn SLA.
      *
      * @param statuses Đầu vào: Danh sách trạng thái {@link ReturnRequestStatus} đang chịu kiểm soát SLA của cửa hàng.
-     * @return Đầu ra: Danh sách {@link ReturnRequest} kèm thông tin khách hàng ({@code user}) để phát sự kiện thông báo.
+     * @return Đầu ra: Danh sách {@link ReturnRequest} kèm {@code user} và các bảng 1-1 để đánh giá SLA và phát thông báo.
      */
-    // Dùng "join fetch r.user" để tải sẵn User trong 1 câu query, tránh lỗi LazyInitializationException khi scheduler đọc userId để bắn event;
-    // đồng thời lọc "r.isOverdue = false" để không quét lại hoặc bắn cảnh báo trùng lặp cho các phiếu đã bị đánh dấu quá hạn trước đó.
     @Query("""
             select r from ReturnRequest r
             join fetch r.user
-            where r.isOverdue = false
+            left join fetch r.shipment
+            left join fetch r.settlement
+            left join fetch r.slaTracking sla
+            where coalesce(sla.isOverdue, false) = false
               and r.status in :statuses
             """)
     List<ReturnRequest> findPendingSlaCandidates(@Param("statuses") List<ReturnRequestStatus> statuses);
@@ -189,18 +215,19 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
      * @param status         Trạng thái đang chờ bàn giao ({@link ReturnRequestStatus#WAITING_FOR_RETURN_DELIVERY}).
      * @param now            Mốc thời gian hiện tại (dùng để loại các phiếu đã quá hạn chót).
      * @param reminderCutoff Ngưỡng thời gian nhắc nhở ({@code now + 1 ngày lịch}, tức còn dưới hoặc bằng 24 giờ nữa là hết hạn).
-     * @return Danh sách {@link ReturnRequest} (kèm {@code user} để tránh lỗi N+1/LazyInitializationException khi bắn sự kiện)
-     *         chưa bàn giao và chưa từng được gửi nhắc nhở cho mốc hạn hiện tại.
+     * @return Danh sách {@link ReturnRequest} chưa bàn giao và chưa từng được gửi nhắc nhở cho mốc hạn hiện tại.
      */
     @Query("""
             select r from ReturnRequest r
             join fetch r.user
+            join fetch r.shipment sh
+            left join fetch r.slaTracking sla
             where r.status = :status
-              and r.handedOverAt is null
-              and r.handoverReminderSentAt is null
-              and r.handoverDeadline is not null
-              and r.handoverDeadline > :now
-              and r.handoverDeadline <= :reminderCutoff
+              and sh.handedOverAt is null
+              and sla.handoverReminderSentAt is null
+              and sh.handoverDeadline is not null
+              and sh.handoverDeadline > :now
+              and sh.handoverDeadline <= :reminderCutoff
             """)
     List<ReturnRequest> findHandoverReminderCandidates(
             @Param("status") ReturnRequestStatus status,
@@ -209,19 +236,20 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
     );
 
     /**
-     * Chức năng: Lấy các phiếu chưa giải quyết xong đang chờ khách phản hồi (hoặc đang giữ hàng bị từ chối tại kho)
+     * Chức năng: Lấy các phiếu chưa giải quyết xong đang chờ khách phản hồi (hoặc đang giữ hàng bị từ chối/hoàn 1 phần tại kho)
      * mà khách chưa phản hồi sau thông báo kết quả đầu tiên và vẫn còn ít nhất một mốc theo dõi (3 ngày làm việc hoặc 30 ngày)
      * chưa được kích hoạt.
      *
      * @param waitingFeedbackStatus Đầu vào: Trạng thái chờ khách phản hồi ({@link ReturnRequestStatus#WAITING_CUSTOMER_FEEDBACK}).
      * @param rejectedStatus        Đầu vào: Trạng thái bị từ chối ({@link ReturnRequestStatus#REJECTED}) có hàng đang lưu kho.
-     * @return Đầu ra: Danh sách {@link ReturnRequest} (kèm {@code user} để phát sự kiện nhắc nhở an toàn).
+     * @return Đầu ra: Danh sách {@link ReturnRequest} (kèm {@code user} và {@code slaTracking}).
      */
     @Query("""
             select r from ReturnRequest r
             join fetch r.user
+            join fetch r.slaTracking sla
             where r.completedAt is null
-              and r.inspectionResultSentAt is not null
+              and sla.inspectionResultSentAt is not null
               and (
                     r.status = :waitingFeedbackStatus
                     or (r.status = :rejectedStatus and r.receivedAt is not null)
@@ -230,9 +258,9 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
               and (
                     r.status = iuh.fit.fashionwebsite.enums.ReturnRequestStatus.REFUNDED
                     or r.customerRespondedAt is null
-                    or r.customerRespondedAt < r.inspectionResultSentAt
+                    or r.customerRespondedAt < sla.inspectionResultSentAt
                   )
-              and (r.feedbackReminderSentAt is null or r.dormantReviewNotifiedAt is null)
+              and (sla.feedbackReminderSentAt is null or sla.dormantReviewNotifiedAt is null)
             """)
     List<ReturnRequest> findCustomerNoResponseCandidates(
             @Param("waitingFeedbackStatus") ReturnRequestStatus waitingFeedbackStatus,
@@ -246,11 +274,13 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
      * @param pageable Đầu vào: Thông tin phân trang.
      * @return Đầu ra: Trang {@link Page}&lt;{@link ReturnRequest}&gt; sắp xếp ưu tiên hồ sơ quá 30 ngày lâu nhất lên đầu.
      */
+    @EntityGraph(attributePaths = {"shipment", "settlement", "slaTracking", "order", "contactLogs"})
     @Query("""
             select r from ReturnRequest r
-            where r.dormantReviewNotifiedAt is not null
+            join r.slaTracking sla
+            where sla.dormantReviewNotifiedAt is not null
               and r.completedAt is null
-            order by r.dormantReviewNotifiedAt asc
+            order by sla.dormantReviewNotifiedAt asc
             """)
     Page<ReturnRequest> findDormantReviewRequests(Pageable pageable);
 
@@ -284,21 +314,57 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
 
     /**
      * Chức năng (Nhánh 4 - Tình huống 37): Kiểm tra URL ảnh chứng từ hoàn tiền ({@code refund_proof_image_url})
-     * có đang được dùng ở bất kỳ phiếu trả hàng khác nào không trước khi xóa tệp trên Cloudinary.
+     * trong bảng {@code return_request_settlements} có đang được dùng ở phiếu khác hay không trước khi xóa tệp trên Cloudinary.
      *
      * @param imageUrl        Đầu vào: Đường dẫn URL ảnh chứng từ cần kiểm tra.
      * @param excludeReturnId Đầu vào: Mã ID phiếu trả hàng đang chuẩn bị xóa.
      * @return Đầu ra: Số lượng phiếu khác đang dùng chung {@code imageUrl}.
      */
     @Query(value = """
-            SELECT COUNT(*) FROM return_requests
+            SELECT COUNT(*) FROM return_request_settlements
             WHERE refund_proof_image_url = :imageUrl
-              AND id <> :excludeReturnId
+              AND return_request_id <> :excludeReturnId
             """, nativeQuery = true)
     long countOtherRequestsUsingRefundProofUrl(
             @Param("imageUrl") String imageUrl,
             @Param("excludeReturnId") Long excludeReturnId
     );
+
+    /**
+     * Chức năng (Nhánh 4 - Mục 5 Phần V): Xóa vật lý toàn bộ dòng nhật ký CSKH gắn với phiếu trả hàng đủ 5 năm.
+     *
+     * @param returnRequestId Đầu vào: Mã ID phiếu trả hàng cần dọn sạch bảng {@code return_request_contact_logs}.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "DELETE FROM return_request_contact_logs WHERE return_request_id = :returnRequestId", nativeQuery = true)
+    void hardDeleteContactLogsByReturnRequestId(@Param("returnRequestId") Long returnRequestId);
+
+    /**
+     * Chức năng (Nhánh 4 - Mục 5 Phần V): Xóa vật lý bản ghi vận chuyển chiều hoàn gắn với phiếu trả hàng đủ 5 năm.
+     *
+     * @param returnRequestId Đầu vào: Mã ID phiếu trả hàng cần dọn sạch bảng {@code return_request_shipments}.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "DELETE FROM return_request_shipments WHERE return_request_id = :returnRequestId", nativeQuery = true)
+    void hardDeleteShipmentByReturnRequestId(@Param("returnRequestId") Long returnRequestId);
+
+    /**
+     * Chức năng (Nhánh 4 - Mục 5 Phần V): Xóa vật lý bản ghi quyết toán hoàn tiền gắn với phiếu trả hàng đủ 5 năm.
+     *
+     * @param returnRequestId Đầu vào: Mã ID phiếu trả hàng cần dọn sạch bảng {@code return_request_settlements}.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "DELETE FROM return_request_settlements WHERE return_request_id = :returnRequestId", nativeQuery = true)
+    void hardDeleteSettlementByReturnRequestId(@Param("returnRequestId") Long returnRequestId);
+
+    /**
+     * Chức năng (Nhánh 4 - Mục 5 Phần V): Xóa vật lý bản ghi giám sát SLA gắn với phiếu trả hàng đủ 5 năm.
+     *
+     * @param returnRequestId Đầu vào: Mã ID phiếu trả hàng cần dọn sạch bảng {@code return_request_sla_trackings}.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "DELETE FROM return_request_sla_trackings WHERE return_request_id = :returnRequestId", nativeQuery = true)
+    void hardDeleteSlaTrackingByReturnRequestId(@Param("returnRequestId") Long returnRequestId);
 
     /**
      * Chức năng (Nhánh 4 - Mục 5 Phần V): Xóa vật lý (Hard Delete) bản ghi phiếu trả hàng khỏi bảng {@code return_requests},
@@ -313,7 +379,7 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
 
     /**
      * Chức năng (Thống kê): Tải toàn bộ phiếu trả hàng được tạo trong khoảng {@code [start, endExclusive)}
-     * kèm sẵn {@code order}, {@code user} và {@code items} để phục vụ tính toán tổng quan, lý do, SLA và rủi ro khách hàng mà không gây lỗi N+1.
+     * kèm sẵn {@code order}, {@code user}, {@code items} và các bảng 1-1 để phục vụ tính toán tổng quan, lý do, SLA và rủi ro.
      *
      * @param start        Đầu vào: Mốc thời gian bắt đầu kỳ thống kê (bao gồm).
      * @param endExclusive Đầu vào: Mốc thời gian kết thúc kỳ thống kê (loại trừ, thường là 00:00 ngày kế tiếp).
@@ -323,6 +389,9 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
             select distinct r from ReturnRequest r
             left join fetch r.order
             left join fetch r.user
+            left join fetch r.shipment
+            left join fetch r.settlement
+            left join fetch r.slaTracking
             left join fetch r.items
             where r.createdAt >= :start
               and r.createdAt < :endExclusive
@@ -345,7 +414,7 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
 
     /**
      * Chức năng (Thống kê tài chính): Lấy danh sách phiếu đã hoàn tiền thành công ({@code REFUNDED})
-     * có mốc hoàn tiền thực tế (ưu tiên {@code refundedAt}, dự phòng {@code createdAt}) nằm trong khoảng {@code [start, endExclusive)}.
+     * có mốc hoàn tiền thực tế (ưu tiên {@code settlement.refundedAt}, dự phòng {@code createdAt}) nằm trong khoảng {@code [start, endExclusive)}.
      *
      * @param refundedStatus Đầu vào: Trạng thái {@link ReturnRequestStatus#REFUNDED}.
      * @param start          Đầu vào: Mốc thời gian bắt đầu kỳ thống kê (bao gồm).
@@ -354,9 +423,12 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
      */
     @Query("""
             select r from ReturnRequest r
+            left join fetch r.settlement st
+            left join fetch r.shipment
+            left join fetch r.slaTracking
             where r.status = :refundedStatus
-              and coalesce(r.refundedAt, r.createdAt) >= :start
-              and coalesce(r.refundedAt, r.createdAt) < :endExclusive
+              and coalesce(st.refundedAt, r.createdAt) >= :start
+              and coalesce(st.refundedAt, r.createdAt) < :endExclusive
             """)
     List<ReturnRequest> findRefundedInRange(
             @Param("refundedStatus") ReturnRequestStatus refundedStatus,
@@ -385,7 +457,8 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
      */
     @Query("""
             select count(r) from ReturnRequest r
-            where r.isOverdue = true
+            left join r.slaTracking sla
+            where coalesce(sla.isOverdue, false) = true
               and r.status not in :terminalStatuses
             """)
     long countActiveOverdueRequests(@Param("terminalStatuses") List<ReturnRequestStatus> terminalStatuses);
@@ -398,7 +471,8 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
      */
     @Query("""
             select count(r) from ReturnRequest r
-            where r.dormantReviewNotifiedAt is not null
+            join r.slaTracking sla
+            where sla.dormantReviewNotifiedAt is not null
               and r.completedAt is null
             """)
     long countDormantReviewRequests();

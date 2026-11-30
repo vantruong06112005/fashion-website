@@ -82,10 +82,14 @@ class ReturnRequestRetentionCleanupServiceTest {
         boolean result = retentionCleanupService.purgeExpiredReturnRequest(10L, cutoff);
 
         assertTrue(result);
-        // Phải xóa bảng con trước khi xóa phiếu cha để không vi phạm khóa ngoại FK.
+        // Phải xóa toàn bộ 6 bảng con trước khi xóa phiếu cha để không vi phạm khóa ngoại FK.
         InOrder order = inOrder(returnRequestImageRepository, returnRequestItemRepository, returnRequestRepository, returnRequestImageService);
         order.verify(returnRequestImageRepository).hardDeleteByReturnRequestId(10L);
         order.verify(returnRequestItemRepository).hardDeleteByReturnRequestId(10L);
+        order.verify(returnRequestRepository).hardDeleteContactLogsByReturnRequestId(10L);
+        order.verify(returnRequestRepository).hardDeleteShipmentByReturnRequestId(10L);
+        order.verify(returnRequestRepository).hardDeleteSettlementByReturnRequestId(10L);
+        order.verify(returnRequestRepository).hardDeleteSlaTrackingByReturnRequestId(10L);
         order.verify(returnRequestRepository).hardDeleteById(10L);
         order.verify(returnRequestImageService).deleteOldImagesAfterCommit(List.of(evidenceUrl, proofUrl));
     }
@@ -131,6 +135,10 @@ class ReturnRequestRetentionCleanupServiceTest {
 
         verify(returnRequestImageRepository, never()).hardDeleteByReturnRequestId(any());
         verify(returnRequestItemRepository, never()).hardDeleteByReturnRequestId(any());
+        verify(returnRequestRepository, never()).hardDeleteContactLogsByReturnRequestId(any());
+        verify(returnRequestRepository, never()).hardDeleteShipmentByReturnRequestId(any());
+        verify(returnRequestRepository, never()).hardDeleteSettlementByReturnRequestId(any());
+        verify(returnRequestRepository, never()).hardDeleteSlaTrackingByReturnRequestId(any());
         verify(returnRequestRepository, never()).hardDeleteById(any());
         verifyNoInteractions(returnRequestImageService);
     }
