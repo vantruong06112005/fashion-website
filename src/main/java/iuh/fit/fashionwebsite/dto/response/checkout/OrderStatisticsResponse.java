@@ -28,6 +28,27 @@ public record OrderStatisticsResponse(
                 long orderCount) {}
     }
 
+    public record NetRevenueResponse(
+            String period,
+            LocalDate from,
+            LocalDate to,
+            BigDecimal totalInvoiceRevenue,
+            BigDecimal collectedRevenue,
+            BigDecimal cancelledRevenue,
+            BigDecimal refundedAmount,
+            BigDecimal netRevenue,
+            long totalOrders,
+            List<NetRevenuePoint> points) {
+        public record NetRevenuePoint(
+                String label,
+                BigDecimal totalInvoiceRevenue,
+                BigDecimal collectedRevenue,
+                BigDecimal cancelledRevenue,
+                BigDecimal refundedAmount,
+                BigDecimal netRevenue,
+                long orderCount) {}
+    }
+
     public record StatusResponse(
             long totalOrders,
             Map<OrderStatus, Long> counts) {}

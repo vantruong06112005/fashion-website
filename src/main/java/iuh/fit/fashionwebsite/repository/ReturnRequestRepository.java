@@ -15,6 +15,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -329,6 +330,17 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
     List<ReturnRequest> findByCreatedAtRangeWithDetails(
             @Param("start") LocalDateTime start,
             @Param("endExclusive") LocalDateTime endExclusive
+    );
+
+    @Query("""
+            select r from ReturnRequest r
+            join fetch r.order
+            where r.order.id in :orderIds
+              and r.status = :status
+            """)
+    List<ReturnRequest> findByOrderIdInAndStatus(
+                    @Param("orderIds") Collection<Long> orderIds,
+            @Param("status") ReturnRequestStatus status
     );
 
     /**
