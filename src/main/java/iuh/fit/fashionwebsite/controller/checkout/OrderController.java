@@ -39,7 +39,7 @@ public class OrderController {
     }
 
     @GetMapping("/statistics/revenue")
-    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    @PreAuthorize("hasAnyRole('ADMIN')")
     public ApiResponse<OrderStatisticsResponse.RevenueResponse> getRevenueStatistics(
             @RequestParam(defaultValue = "day") String period,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -48,8 +48,18 @@ public class OrderController {
                 .data(orderService.getRevenueStatistics(period, from, to)).build();
     }
 
+    @GetMapping("/statistics/net-revenue")
+    @PreAuthorize("hasAnyRole('ADMIN')")
+    public ApiResponse<OrderStatisticsResponse.NetRevenueResponse> getNetRevenueStatistics(
+            @RequestParam(defaultValue = "day") String period,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ApiResponse.<OrderStatisticsResponse.NetRevenueResponse>builder().code(200)
+                .data(orderService.getNetRevenueStatistics(period, from, to)).build();
+    }
+
     @GetMapping("/statistics/status")
-    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    @PreAuthorize("hasAnyRole('ADMIN')")
     public ApiResponse<OrderStatisticsResponse.StatusResponse> getOrderStatusStatistics(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
