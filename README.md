@@ -60,6 +60,7 @@ Trên PowerShell:
 Copy-Item .env.example .env
 ```
 
+Chi tiết cấu hình trong `.env` từng phần được giải thích ở các tài liệu trong thư mục docs .
 Mở `.env` và cập nhật ít nhất các giá trị sau:
 
 ```dotenv
@@ -154,3 +155,4 @@ macOS/Linux:
 - [Tích hợp Cloudinary](docs/CLOUDINARY.md)
 - [Cài đặt Redis](docs/REDIS_SETUP_GUIDE.md)
 - [Hành vi người dùng, Feature Store và Spring AI](docs/USER_BEHAVIOR_FEATURE_STORE.md)
+- [Cấu hình VNPay và GHN](docs/VNPAY_GHN_SETUP.md)
