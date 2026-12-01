@@ -293,6 +293,78 @@ public class InitData implements CommandLineRunner {
                 sixMonthsAgo
         );
 
+        Voucher vVip15 = seedVoucher(
+                "VIP15",
+                "Ưu đãi khách hàng thân thiết 15%",
+                "Giảm 15% tối đa 200.000đ cho đơn hàng từ 600.000đ.",
+                DiscountType.PERCENTAGE,
+                new BigDecimal("15"),
+                new BigDecimal("200000"),
+                new BigDecimal("600000"),
+                150,
+                22,
+                2,
+                sixMonthsAgo,
+                oneYearLater,
+                VoucherStatus.ACTIVE,
+                sixMonthsAgo,
+                sixMonthsAgo
+        );
+
+        Voucher vNewYear80k = seedVoucher(
+                "NEWYEAR80K",
+                "Ưu đãi mùa lễ hội giảm 80K",
+                "Giảm ngay 80.000đ cho đơn hàng từ 450.000đ.",
+                DiscountType.FIXED_AMOUNT,
+                new BigDecimal("80000"),
+                null,
+                new BigDecimal("450000"),
+                250,
+                10,
+                1,
+                now.minusDays(10),
+                now.plusMonths(3),
+                VoucherStatus.ACTIVE,
+                now.minusDays(10),
+                now.minusDays(10)
+        );
+
+        seedVoucher(
+                "EXPIRED50K",
+                "Voucher đã hết hạn (mẫu kiểm thử)",
+                "Giảm 50.000đ cho đơn hàng từ 300.000đ (đã hết hạn sử dụng).",
+                DiscountType.FIXED_AMOUNT,
+                new BigDecimal("50000"),
+                null,
+                new BigDecimal("300000"),
+                100,
+                34,
+                1,
+                sixMonthsAgo,
+                now.minusDays(5),
+                VoucherStatus.EXPIRED,
+                sixMonthsAgo,
+                now.minusDays(5)
+        );
+
+        seedVoucher(
+                "SOLDOUT25",
+                "Flash Sale giảm 25% (đã hết lượt)",
+                "Giảm 25% tối đa 180.000đ cho đơn từ 500.000đ (đã hết lượt sử dụng).",
+                DiscountType.PERCENTAGE,
+                new BigDecimal("25"),
+                new BigDecimal("180000"),
+                new BigDecimal("500000"),
+                50,
+                50,
+                1,
+                now.minusMonths(1),
+                now.plusMonths(1),
+                VoucherStatus.INACTIVE,
+                now.minusMonths(1),
+                now.minusDays(2)
+        );
+
         // Chỉ tặng Ví Voucher WELCOME50K cho các tài khoản khách hàng chưa có đơn hàng nào
         List<User> customerUsers = List.of(truong01, an01, binh01, cuong01, dung01, ha01, lan01, mai01, nam01);
         for (User customer : customerUsers) {
@@ -302,6 +374,15 @@ public class InitData implements CommandLineRunner {
         }
         seedUserVoucher(truong01, vFashion10, now.minusDays(5));
         seedUserVoucher(an01, vFashion10, now.minusDays(3));
+        seedUserVoucher(binh01, vFashion10, now.minusDays(4));
+        seedUserVoucher(ha01, vFashion10, now.minusDays(2));
+        seedUserVoucher(binh01, vVip15, now.minusDays(6));
+        seedUserVoucher(cuong01, vVip15, now.minusDays(5));
+        seedUserVoucher(ha01, vVip15, now.minusDays(3));
+        seedUserVoucher(mai01, vVip15, now.minusDays(2));
+        seedUserVoucher(lan01, vNewYear80k, now.minusDays(4));
+        seedUserVoucher(nam01, vNewYear80k, now.minusDays(2));
+        seedUserVoucher(dung01, vNewYear80k, now.minusDays(1));
     }
 
     private void seedRealtimeNotificationsAndChat() {
@@ -311,13 +392,41 @@ public class InitData implements CommandLineRunner {
                 "Đơn hàng #1 đã được cập nhật",
                 "Trạng thái mới: DELIVERED — Đơn hàng của bạn đã giao thành công.",
                 1L, false);
+        seedNotification("truong01", NotificationType.PROMOTION,
+                "Ưu đãi thành viên VIP 15%",
+                "Nhập mã VIP15 khi thanh toán cho đơn hàng từ 600.000đ để được giảm 15%.",
+                null, true);
+        seedNotification("truong01", NotificationType.ORDER_STATUS,
+                "Phiếu trả hàng FWR1-002 đã hoàn tiền",
+                "Khoản hoàn tiền 237.000đ đã được chuyển về tài khoản Techcombank của bạn.",
+                2L, true);
         seedNotification("an01", NotificationType.ORDER_STATUS,
                 "Đơn hàng #2 đang vận chuyển",
                 "Trạng thái mới: SHIPPING — Đơn vị vận chuyển GHN đã nhận kiện hàng.",
                 2L, false);
+        seedNotification("an01", NotificationType.PROMOTION,
+                "Voucher FASHION10 trong ví của bạn",
+                "Bạn đang có mã giảm 10% tối đa 100.000đ, áp dụng cho đơn từ 250.000đ.",
+                null, false);
+        seedNotification("binh01", NotificationType.ORDER_STATUS,
+                "Phiếu trả hàng FWR1-001 đã hoàn tất",
+                "Đơn hoàn FWR1-001 đã được hoàn tiền 340.000đ qua Vietcombank.",
+                1L, true);
+        seedNotification("ha01", NotificationType.ORDER_STATUS,
+                "Phiếu trả hàng FWR1-011 đang được kiểm định",
+                "Kho đã nhận kiện hàng hoàn FWR1-011 và đang tiến hành kiểm tra chất lượng.",
+                11L, false);
+        seedNotification("nam01", NotificationType.ORDER_STATUS,
+                "Phiếu trả hàng FWR1-013 chờ hoàn tiền",
+                "Sản phẩm hoàn đã đạt kiểm định, kế toán sẽ hoàn 239.000đ trong thời gian sớm nhất.",
+                13L, false);
         seedNotification("admin01", NotificationType.SYSTEM,
                 "Hệ thống WebSocket STOMP đã sẵn sàng",
                 "Đã kết nối kênh thông báo đơn hàng, tồn kho realtime và chat hỗ trợ.",
+                null, false);
+        seedNotification("staff01", NotificationType.SYSTEM,
+                "Nhắc nhở xử lý phiếu trả hàng quá hạn SLA",
+                "Hiện có phiếu trả hàng cần ưu tiên kiểm tra và phản hồi khách hàng trong ngày.",
                 null, false);
 
         seedChatMessage("truong01", "truong01", ChatRole.CUSTOMER,
@@ -325,8 +434,24 @@ public class InitData implements CommandLineRunner {
         seedChatMessage("truong01", "staff01", ChatRole.ADMIN,
                 "Dạ chào anh Trường! Với chiều cao 1m72 và 65kg, anh mặc size M sẽ ôm vừa vặn chuẩn form Smart Casual ạ.",
                 "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905334/fashion_website/demo/owen-v1/products/owen-008-01-3859473c722e24c0.jpg");
+        seedChatMessage("truong01", "truong01", ChatRole.CUSTOMER,
+                "Mẫu này mặc đi làm có bị nhăn nhiều không shop? Cho mình xem thêm màu xanh navy nhé.");
+        seedChatMessage("truong01", "staff01", ChatRole.ADMIN,
+                "Dạ dòng sơ mi Owen có xử lý chống nhăn nhẹ rất dễ ủi ạ. Em gửi anh xem thêm mẫu áo polo xanh navy phối đi làm cũng rất hợp ạ:",
+                "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905311/fashion_website/demo/owen-v1/products/owen-001-01-cc49485e2d2f8ab7.jpg");
         seedChatMessage("an01", "an01", ChatRole.CUSTOMER,
                 "Shop kiểm tra giúp mình đơn hàng gần nhất khi nào giao tới Quận Gò Vấp nhé!");
+        seedChatMessage("an01", "staff01", ChatRole.ADMIN,
+                "Dạ em kiểm tra đơn của anh An đã được bàn giao cho GHN, dự kiến giao trong chiều mai trước 17h ạ.");
+        seedChatMessage("an01", "an01", ChatRole.CUSTOMER,
+                "Ok cảm ơn shop nhiều nha!");
+        seedChatMessage("ha01", "ha01", ChatRole.CUSTOMER,
+                "Shop ơi mẫu quần legging Sportswear High-waist mặc tập gym có bị lộ không ạ?");
+        seedChatMessage("ha01", "staff01", ChatRole.ADMIN,
+                "Dạ chào chị Hà! Quần legging High-waist vải dày dặn co giãn 4 chiều, chống lộ rất tốt khi squat ạ. Em gửi chị xem ảnh sản phẩm nhé:",
+                "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905281/fashion_website/demo/fashion-v1/products/p041-01-6e5c8f2df9a696ee.jpg");
+        seedChatMessage("ha01", "ha01", ChatRole.CUSTOMER,
+                "Cảm ơn shop tư vấn, để mình đặt thêm 1 chiếc màu đen size M.");
     }
 
     private Notification seedNotification(String username, NotificationType type, String title,
@@ -1051,6 +1176,13 @@ public class InitData implements CommandLineRunner {
         seedUserAddress(truong01, "Tòa nhà Bitexco, 2 Hải Triều, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh", "Hồ Chí Minh", "Phường Bến Thành", AddressType.OFFICE, false);
         seedUserAddress(an01, "45 Lê Lợi, Phường Bến Thành, Quận 1, TP. Hồ Chí Minh", "Hồ Chí Minh", "Phường Bến Thành", AddressType.HOME, true);
         seedUserAddress(binh01, "123 Quang Trung, Phường 10, Quận Gò Vấp, TP. Hồ Chí Minh", "Hồ Chí Minh", "Phường An Phú", AddressType.HOME, true);
+        seedUserAddress(cuong01, "215 Cộng Hòa, Phường 13, Quận Tân Bình, TP. Hồ Chí Minh", "Hồ Chí Minh", "Phường Bến Thành", AddressType.HOME, true);
+        seedUserAddress(dung01, "88 Cách Mạng Tháng Tám, Phường 6, Quận 3, TP. Hồ Chí Minh", "Hồ Chí Minh", "Phường Bến Thành", AddressType.HOME, true);
+        seedUserAddress(ha01, "56 Phan Xích Long, Phường 2, Quận Phú Nhuận, TP. Hồ Chí Minh", "Hồ Chí Minh", "Phường An Phú", AddressType.HOME, true);
+        seedUserAddress(lan01, "142 Nguyễn Thị Minh Khai, Phường Võ Thị Sáu, Quận 3, TP. Hồ Chí Minh", "Hồ Chí Minh", "Phường Bến Thành", AddressType.HOME, true);
+        seedUserAddress(mai01, "310 Điện Biên Phủ, Phường 17, Quận Bình Thạnh, TP. Hồ Chí Minh", "Hồ Chí Minh", "Phường An Phú", AddressType.HOME, true);
+        seedUserAddress(nam01, "79 Hoàng Văn Thụ, Phường 8, Quận Phú Nhuận, TP. Hồ Chí Minh", "Hồ Chí Minh", "Phường Bến Thành", AddressType.HOME, true);
+        seedUserAddress(admin01, "01 Lê Duẩn, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh", "Hồ Chí Minh", "Phường Bến Thành", AddressType.OFFICE, true);
         seedUserAddress(staff01, "Văn phòng Fashion Shop, 80 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh", "Hồ Chí Minh", "Phường Bến Thành", AddressType.OFFICE, true);
     }
 
@@ -1124,25 +1256,25 @@ public class InitData implements CommandLineRunner {
         p048 = seedProduct("Quần Legging Full Length Light Support", "fw-demo-v1-048-legging-full-length-light-support", "Quần legging nữ dáng dài chạm mắt cá chân với độ nén nhẹ hỗ trợ lưu thông tốt khi tập luyện. Cạp cao êm ái, không bị cuộn xuống khi thực hiện các động tác gập người.", new BigDecimal("274000"), null, 0, true, null, cat009, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
         p049 = seedProduct("Váy thun Knit Aline Pickleball Driveshot Essentials", "fw-demo-v1-049-vay-thun-knit-aline-pickleball-driveshot-essentials", "Váy thể thao nữ dáng chữ A thanh lịch, chất liệu thun Knit mềm rủ và thấm hút mồ hôi tốt. Đi kèm quần bảo hộ bên trong giúp bạn tự tin bứt tốc trong từng pha đánh Pickleball hoặc Tennis.", new BigDecimal("449000"), null, 0, false, null, cat010, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
         p050 = seedProduct("Váy High Waist Pickleball Essentials", "fw-demo-v1-050-vay-high-waist-pickleball-essentials", "Chân váy thể thao nữ cạp cao High Waist tôn vòng eo, phối cùng áo polo hoặc áo thun ôm cực kỳ tôn dáng. Vải co giãn đa chiều, nhanh khô và giữ form gọn gàng trên sân.", new BigDecimal("425000"), null, 0, false, null, cat010, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
-        owen_p001 = seedProduct("Áo Polo - APV258035R26", "fw-owen-v1-001-apv258035r26-ao-polo", "Áo polo nam Owen dáng Regular Fit thanh lịch, chất liệu cotton pha sợi tổng hợp mềm mịn và thoáng khí. Thiết kế cổ bẻ đứng phom dễ dàng kết hợp cùng quần âu hoặc quần kaki đi làm, gặp gỡ đối tác.", new BigDecimal("344000"), null, 0, true, null, owen_cat1, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
+        owen_p001 = seedProduct("Áo Polo - APV258035R26", "fw-owen-v1-001-apv258035r26-ao-polo", "Áo polo nam Owen dáng Regular Fit thanh lịch, chất liệu cotton pha sợi tổng hợp mềm mịn và thoáng khí. Thiết kế cổ bẻ đứng phom dễ dàng kết hợp cùng quần âu hoặc quần kaki đi làm, gặp gỡ đối tác.", new BigDecimal("344000"), new BigDecimal("4.5"), 2, true, null, owen_cat1, dt("2026-10-24 09:00:00"), dt("2026-11-05 14:00:00"));
         owen_p002 = seedProduct("Áo Polo - APV261565", "fw-owen-v1-002-apv261565-ao-polo", "Áo polo nam Owen dệt piqué thoáng mát, ít nhăn và bền màu sau nhiều lần giặt. Phom dáng vừa vặn tôn bờ vai, phù hợp phong cách công sở hiện đại lẫn dạo phố cuối tuần.", new BigDecimal("344000"), null, 0, true, null, owen_cat1, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
         owen_p003 = seedProduct("Áo Polo - APV261564", "fw-owen-v1-003-apv261564-ao-polo", "Áo polo nam Owen với đường cắt may tinh tế, phần bo cổ và bo tay dệt chắc chắn không bai nhão. Chất vải thấm hút mồ hôi tốt, mang lại cảm giác dễ chịu trong thời tiết nóng ẩm.", new BigDecimal("344000"), null, 0, true, null, owen_cat1, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
-        owen_p004 = seedProduct("Áo Polo - APV261556", "fw-owen-v1-004-apv261556-ao-polo", "Áo polo nam Owen dòng cao cấp ứng dụng sợi dệt mịn mượt, hạn chế nhăn nhàu và có độ rủ sang trọng. Điểm nhấn phối màu tinh giản ở cổ áo giúp tổng thể trang phục thêm lịch lãm.", new BigDecimal("720000"), null, 0, true, null, owen_cat1, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
+        owen_p004 = seedProduct("Áo Polo - APV261556", "fw-owen-v1-004-apv261556-ao-polo", "Áo polo nam Owen dòng cao cấp ứng dụng sợi dệt mịn mượt, hạn chế nhăn nhàu và có độ rủ sang trọng. Điểm nhấn phối màu tinh giản ở cổ áo giúp tổng thể trang phục thêm lịch lãm.", new BigDecimal("720000"), new BigDecimal("5.0"), 1, true, null, owen_cat1, dt("2026-10-24 09:00:00"), dt("2026-11-06 10:15:00"));
         owen_p005 = seedProduct("APV261523-Áo Polo", "fw-owen-v1-005-apv261523-ao-polo", "Áo polo nam Owen chất liệu thoáng nhẹ, co giãn nhẹ nhàng giúp cử động thoải mái suốt cả ngày. Thiết kế tối giản nam tính, dễ phối với quần tây, chinos hoặc quần short.", new BigDecimal("610000"), null, 0, true, null, owen_cat1, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
         owen_p006 = seedProduct("Áo Polo - APV261554", "fw-owen-v1-006-apv261554-ao-polo", "Áo polo nam Owen dệt sợi mềm mát với bề mặt vải mịn, hạn chế bám bụi và dễ bảo quản. Phom áo gọn gàng tôn dáng, thích hợp diện trong những buổi gặp mặt trang trọng nhẹ nhàng.", new BigDecimal("680000"), null, 0, true, null, owen_cat1, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
         owen_p007 = seedProduct("APV261553-Áo Polo", "fw-owen-v1-007-apv261553-ao-polo", "Áo polo nam Owen cao cấp với kết cấu vải đứng dáng, thoáng khí và thấm hút mồ hôi hiệu quả. Đường kim mũi chỉ sắc sảo, giữ vẻ chỉn chu từ sáng đến tối.", new BigDecimal("680000"), null, 0, true, null, owen_cat1, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
-        owen_p008 = seedProduct("AR258043DR26.1-Áo sơ mi", "fw-owen-v1-008-ar258043dr26-1-ao-so-mi", "Áo sơ mi nam Owen dáng Regular Fit rộng rãi vừa phải, chất liệu sợi tự nhiên kết hợp công nghệ chống nhăn giúp áo luôn phẳng phiu. Phù hợp mặc công sở hằng ngày hoặc dự sự kiện.", new BigDecimal("395000"), null, 0, true, null, owen_cat2, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
-        owen_p009 = seedProduct("AB258041NTR26.1-Áo sơ mi", "fw-owen-v1-009-ab258041ntr26-1-ao-so-mi", "Áo sơ mi nam Owen thiết kế thanh lịch với cổ áo cứng cáp dễ thắt cà vạt hoặc mặc mở cúc trẻ trung. Vải mềm mịn, thoáng mát và ít co rút khi giặt.", new BigDecimal("365500"), null, 0, true, null, owen_cat2, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
+        owen_p008 = seedProduct("AR258043DR26.1-Áo sơ mi", "fw-owen-v1-008-ar258043dr26-1-ao-so-mi", "Áo sơ mi nam Owen dáng Regular Fit rộng rãi vừa phải, chất liệu sợi tự nhiên kết hợp công nghệ chống nhăn giúp áo luôn phẳng phiu. Phù hợp mặc công sở hằng ngày hoặc dự sự kiện.", new BigDecimal("395000"), new BigDecimal("5.0"), 2, true, null, owen_cat2, dt("2026-10-24 09:00:00"), dt("2026-11-09 16:30:00"));
+        owen_p009 = seedProduct("AB258041NTR26.1-Áo sơ mi", "fw-owen-v1-009-ab258041ntr26-1-ao-so-mi", "Áo sơ mi nam Owen thiết kế thanh lịch với cổ áo cứng cáp dễ thắt cà vạt hoặc mặc mở cúc trẻ trung. Vải mềm mịn, thoáng mát và ít co rút khi giặt.", new BigDecimal("365500"), new BigDecimal("5.0"), 1, true, null, owen_cat2, dt("2026-10-24 09:00:00"), dt("2026-11-07 11:20:00"));
         owen_p010 = seedProduct("Áo sơ mi - AB261097NT", "fw-owen-v1-010-ab261097nt-ao-so-mi", "Áo sơ mi nam Owen ngắn tay phom chuẩn nam giới Việt, dễ dàng sơ vin gọn gàng hoặc thả suông thoải mái. Chất vải thấm hút mồ hôi tốt, giữ sự tự tin suốt ngày làm việc.", new BigDecimal("333000"), null, 0, true, null, owen_cat2, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
         owen_p011 = seedProduct("AB260742NT-Áo sơ mi", "fw-owen-v1-011-ab260742nt-ao-so-mi", "Áo sơ mi nam Owen ngắn tay họa tiết tinh tế, bề mặt vải mịn nhẹ giúp tản nhiệt nhanh trong ngày hè. Dễ phối cùng quần tây công sở hoặc quần kaki sáng màu.", new BigDecimal("365500"), null, 0, true, null, owen_cat2, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
-        owen_p012 = seedProduct("Áo sơ mi - AB260098NT", "fw-owen-v1-012-ab260098nt-ao-so-mi", "Áo sơ mi nam Owen dòng cao cấp với chất liệu sợi tự nhiên thoáng khí, mềm mại trên da và chống nhăn hiệu quả. Đường may tỉ mỉ tạo dáng vẻ chuyên nghiệp, lịch thiệp.", new BigDecimal("680000"), null, 0, true, null, owen_cat2, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
+        owen_p012 = seedProduct("Áo sơ mi - AB260098NT", "fw-owen-v1-012-ab260098nt-ao-so-mi", "Áo sơ mi nam Owen dòng cao cấp với chất liệu sợi tự nhiên thoáng khí, mềm mại trên da và chống nhăn hiệu quả. Đường may tỉ mỉ tạo dáng vẻ chuyên nghiệp, lịch thiệp.", new BigDecimal("680000"), new BigDecimal("5.0"), 1, true, null, owen_cat2, dt("2026-10-24 09:00:00"), dt("2026-11-08 09:45:00"));
         owen_p013 = seedProduct("Áo sơ mi - AR260612DT", "fw-owen-v1-013-ar260612dt-ao-so-mi", "Áo sơ mi nam Owen dài tay dáng Regular Fit chuẩn mực công sở, chất vải có độ bóng nhẹ sang trọng và bền màu. Giữ nếp phẳng đẹp, tiết kiệm thời gian là ủi.", new BigDecimal("740000"), null, 0, true, null, owen_cat2, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
         owen_p014 = seedProduct("Áo sơ mi - AR260707DT", "fw-owen-v1-014-ar260707dt-ao-so-mi", "Áo sơ mi nam Owen phiên bản thượng hạng với chất liệu sợi dệt tinh xảo, mềm mượt vượt trội và thoáng mát tối đa. Lựa chọn hoàn hảo cho những buổi gặp gỡ quan trọng hay diện cùng veston.", new BigDecimal("1600000"), null, 0, true, null, owen_cat2, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
-        owen_p015 = seedProduct("Quần nam - QST261096", "fw-owen-v1-015-qst261096-quan-nam", "Quần tây nam Owen dáng đứng thanh lịch, chất vải co giãn nhẹ giúp đứng lên ngồi xuống thoải mái mà vẫn giữ ly quần sắc nét. Phù hợp phối cùng sơ mi hoặc áo polo công sở.", new BigDecimal("612000"), null, 0, true, null, owen_cat3, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
+        owen_p015 = seedProduct("Quần nam - QST261096", "fw-owen-v1-015-qst261096-quan-nam", "Quần tây nam Owen dáng đứng thanh lịch, chất vải co giãn nhẹ giúp đứng lên ngồi xuống thoải mái mà vẫn giữ ly quần sắc nét. Phù hợp phối cùng sơ mi hoặc áo polo công sở.", new BigDecimal("612000"), new BigDecimal("4.0"), 1, true, null, owen_cat3, dt("2026-10-24 09:00:00"), dt("2026-11-06 15:00:00"));
         owen_p016 = seedProduct("QR261095_1-Quần nam", "fw-owen-v1-016-qr261095-1-quan-nam", "Quần tây nam Owen phom Regular Fit chuẩn dáng, tôn chiều cao và che khuyết điểm phần đùi. Chất liệu ít nhăn, bền màu và dễ dàng giặt ủi.", new BigDecimal("585000"), null, 0, true, null, owen_cat3, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
-        owen_p017 = seedProduct("QRT263043-Quần tây", "fw-owen-v1-017-qrt263043-quan-nam", "Quần tây nam Owen cao cấp với cạp quần lót êm ái, chống lộ vết hằn khi sơ vin. Vải đứng phom, thoáng khí thích hợp mặc suốt 8 tiếng nơi văn phòng.", new BigDecimal("760000"), null, 0, true, null, owen_cat3, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
+        owen_p017 = seedProduct("QRT263043-Quần tây", "fw-owen-v1-017-qrt263043-quan-nam", "Quần tây nam Owen cao cấp với cạp quần lót êm ái, chống lộ vết hằn khi sơ vin. Vải đứng phom, thoáng khí thích hợp mặc suốt 8 tiếng nơi văn phòng.", new BigDecimal("760000"), new BigDecimal("4.0"), 1, true, null, owen_cat3, dt("2026-10-24 09:00:00"), dt("2026-11-07 14:20:00"));
         owen_p018 = seedProduct("Quần tây nam - QTJ262505_BE", "fw-owen-v1-018-qtj262505-be-quan-nam", "Quần tây nam Owen gam màu Be trẻ trung, dễ phối với sơ mi trắng, xanh navy hay áo polo tối màu. Chất vải mịn nhẹ, co giãn đàn hồi tốt và giữ dáng bền lâu.", new BigDecimal("860000"), null, 0, true, null, owen_cat3, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
-        owen_p019 = seedProduct("Quần short - SK261012", "fw-owen-v1-019-sk261012-quan-short", "Quần short kaki nam Owen chiều dài ngang gối lịch sự, chất liệu cotton pha spandex mềm mại và co giãn nhẹ. Phù hợp đi du lịch, dạo phố hoặc gặp gỡ bạn bè cuối tuần.", new BigDecimal("590000"), null, 0, true, null, owen_cat4, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
+        owen_p019 = seedProduct("Quần short - SK261012", "fw-owen-v1-019-sk261012-quan-short", "Quần short kaki nam Owen chiều dài ngang gối lịch sự, chất liệu cotton pha spandex mềm mại và co giãn nhẹ. Phù hợp đi du lịch, dạo phố hoặc gặp gỡ bạn bè cuối tuần.", new BigDecimal("590000"), new BigDecimal("4.0"), 1, true, null, owen_cat4, dt("2026-10-24 09:00:00"), dt("2026-11-08 17:10:00"));
         owen_p020 = seedProduct("Quần short - SK261016", "fw-owen-v1-020-sk261016-quan-short", "Quần short nam Owen thiết kế túi chéo hai bên và túi sau cài khuy gọn gàng. Chất vải đứng dáng, thoáng mát và bền màu sau nhiều lần giặt.", new BigDecimal("590000"), null, 0, true, null, owen_cat4, dt("2026-10-24 09:00:00"), dt("2026-10-24 09:00:00"));
     }
 
@@ -2256,6 +2388,25 @@ public class InitData implements CommandLineRunner {
         seedSpecialOfferProduct(offer5, p038, null, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
         seedSpecialOfferProduct(offer5, p039, null, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
         seedSpecialOfferProduct(offer5, p040, null, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
+
+        LocalDateTime now = LocalDateTime.now();
+        SpecialOffer offer6 = seedSpecialOffer("FW-DEMO-V1 | Sale Thể thao & Owen 15%", 15, null, "PRODUCT",
+                new BigDecimal("0"), null, now.minusDays(3), now.plusMonths(3), true,
+                now.minusDays(3), now.minusDays(3));
+        SpecialOffer offer7 = seedSpecialOffer("FW-DEMO-V1 | Giảm thẳng 50K Sơ mi & Quần tây Owen", null,
+                new BigDecimal("50000"), "PRODUCT", new BigDecimal("0"), null, now.minusDays(1),
+                now.plusMonths(2), true, now.minusDays(1), now.minusDays(1));
+
+        seedSpecialOfferProduct(offer6, p041, null, now.minusDays(3), now.minusDays(3));
+        seedSpecialOfferProduct(offer6, p042, null, now.minusDays(3), now.minusDays(3));
+        seedSpecialOfferProduct(offer6, owen_p001, null, now.minusDays(3), now.minusDays(3));
+        seedSpecialOfferProduct(offer6, owen_p002, null, now.minusDays(3), now.minusDays(3));
+        seedSpecialOfferProduct(offer6, owen_p003, null, now.minusDays(3), now.minusDays(3));
+        seedSpecialOfferProduct(offer7, owen_p008, null, now.minusDays(1), now.minusDays(1));
+        seedSpecialOfferProduct(offer7, owen_p009, null, now.minusDays(1), now.minusDays(1));
+        seedSpecialOfferProduct(offer7, owen_p012, null, now.minusDays(1), now.minusDays(1));
+        seedSpecialOfferProduct(offer7, owen_p015, null, now.minusDays(1), now.minusDays(1));
+        seedSpecialOfferProduct(offer7, owen_p017, null, now.minusDays(1), now.minusDays(1));
     }
 
     private void seedAllOrdersBatch1() {
@@ -2562,6 +2713,11 @@ public class InitData implements CommandLineRunner {
         seedOrder("FWD1-20261021-298", binh01, "Le Van Binh", "0901000004", "123 Quang Trung, Phường 10, Quận Gò Vấp, TP. Hồ Chí Minh", ShippingProvider.GHN, "GHN20261021298", new BigDecimal("1016000"), new BigDecimal("30000"), new BigDecimal("0"), new BigDecimal("1046000"), OrderStatus.PENDING_PAYMENT, null, PaymentStatus.PENDING, "{\"demo\":true,\"batch\":\"FW-DEMO-V2\",\"historical_import\":true,\"no_real_payment\":true,\"history_notice\":\"Lịch sử bán hàng giả lập năm 2026 được nhập vào tài khoản thử nghiệm hiện có; ngày tạo tài khoản là ngày khởi tạo dữ liệu thử nghiệm.\",\"delivery_at\":null,\"discount_mode\":\"LINE_ITEM\",\"stock_notice\":\"Tồn kho biến thể là số dư cuối kỳ giả lập; không phải tồn kho thương hiệu.\"}", dt("2026-10-21 15:26:00"), dt("2026-10-22 12:00:00"));
         seedOrder("FWD1-20261021-299", truong01, "Nguyen Van Truong", "0901000002", "12 Nguyễn Văn Bảo, Phường 4, Quận Gò Vấp, TP. Hồ Chí Minh", ShippingProvider.GHN, "GHN20261021299", new BigDecimal("3250000"), new BigDecimal("30000"), new BigDecimal("0"), new BigDecimal("3280000"), OrderStatus.PENDING_PAYMENT, null, PaymentStatus.PENDING, "{\"demo\":true,\"batch\":\"FW-DEMO-V2\",\"historical_import\":true,\"no_real_payment\":true,\"history_notice\":\"Lịch sử bán hàng giả lập năm 2026 được nhập vào tài khoản thử nghiệm hiện có; ngày tạo tài khoản là ngày khởi tạo dữ liệu thử nghiệm.\",\"delivery_at\":null,\"discount_mode\":\"LINE_ITEM\",\"stock_notice\":\"Tồn kho biến thể là số dư cuối kỳ giả lập; không phải tồn kho thương hiệu.\"}", dt("2026-10-21 18:59:00"), dt("2026-10-22 12:00:00"));
         seedOrder("FWD1-20261022-300", mai01, "Le Thi Mai", "0901000009", "Địa chỉ giao hàng mô phỏng của mai01, Việt Nam (không giao hàng thật)", ShippingProvider.GHN, "GHN20261022300", new BigDecimal("3354000"), new BigDecimal("30000"), new BigDecimal("0"), new BigDecimal("3384000"), OrderStatus.PENDING_PAYMENT, null, PaymentStatus.PENDING, "{\"demo\":true,\"batch\":\"FW-DEMO-V2\",\"historical_import\":true,\"no_real_payment\":true,\"history_notice\":\"Lịch sử bán hàng giả lập năm 2026 được nhập vào tài khoản thử nghiệm hiện có; ngày tạo tài khoản là ngày khởi tạo dữ liệu thử nghiệm.\",\"delivery_at\":null,\"discount_mode\":\"LINE_ITEM\",\"stock_notice\":\"Tồn kho biến thể là số dư cuối kỳ giả lập; không phải tồn kho thương hiệu.\"}", dt("2026-10-22 11:40:00"), dt("2026-10-22 12:00:00"));
+        seedOrder("FWD1-20261101-301", truong01, "Nguyen Van Truong", "0901000002", "12 Nguyễn Văn Bảo, Phường 4, Quận Gò Vấp, TP. Hồ Chí Minh", ShippingProvider.GHN, "GHN20261101301", new BigDecimal("739000"), new BigDecimal("30000"), new BigDecimal("0"), new BigDecimal("769000"), OrderStatus.DELIVERED, dt("2026-11-04 10:30:00"), PaymentStatus.PAID, "Giao hàng giờ hành chính, vui lòng gọi điện trước khi tới.", dt("2026-11-01 09:15:00"), dt("2026-11-04 10:30:00"));
+        seedOrder("FWD1-20261102-302", an01, "Tran Van An", "0901000003", "45 Lê Lợi, Phường Bến Thành, Quận 1, TP. Hồ Chí Minh", ShippingProvider.GHN, "GHN20261102302", new BigDecimal("1332000"), new BigDecimal("30000"), new BigDecimal("0"), new BigDecimal("1362000"), OrderStatus.DELIVERED, dt("2026-11-05 15:20:00"), PaymentStatus.PAID, "Nhờ shop kiểm tra kỹ đúng màu và đúng size trước khi đóng gói.", dt("2026-11-02 11:00:00"), dt("2026-11-05 15:20:00"));
+        seedOrder("FWD1-20261103-303", binh01, "Le Van Binh", "0901000004", "123 Quang Trung, Phường 10, Quận Gò Vấp, TP. Hồ Chí Minh", ShippingProvider.GHN, "GHN20261103303", new BigDecimal("1125500"), new BigDecimal("30000"), new BigDecimal("0"), new BigDecimal("1155500"), OrderStatus.DELIVERED, dt("2026-11-06 11:00:00"), PaymentStatus.PAID, "Gửi quầy lễ tân nếu mình không kịp nghe máy.", dt("2026-11-03 14:10:00"), dt("2026-11-06 11:00:00"));
+        seedOrder("FWD1-20261104-304", cuong01, "Pham Van Cuong", "0901000005", "215 Cộng Hòa, Phường 13, Quận Tân Bình, TP. Hồ Chí Minh", ShippingProvider.GHN, "GHN20261104304", new BigDecimal("1270000"), new BigDecimal("30000"), new BigDecimal("0"), new BigDecimal("1300000"), OrderStatus.DELIVERED, dt("2026-11-07 16:45:00"), PaymentStatus.PAID, "Đặt làm quà tặng, nhờ shop đóng gói cẩn thận giúp mình.", dt("2026-11-04 08:30:00"), dt("2026-11-07 16:45:00"));
+        seedOrder("FWD1-20261105-305", dung01, "Hoang Van Dung", "0901000006", "88 Cách Mạng Tháng Tám, Phường 6, Quận 3, TP. Hồ Chí Minh", ShippingProvider.GHN, "GHN20261105305", new BigDecimal("739000"), new BigDecimal("30000"), new BigDecimal("0"), new BigDecimal("769000"), OrderStatus.DELIVERED, dt("2026-11-08 14:15:00"), PaymentStatus.PAID, "Giao hàng giờ hành chính, cảm ơn shop.", dt("2026-11-05 10:20:00"), dt("2026-11-08 14:15:00"));
     }
 
     private void seedAllOrderItemsBatch1() {
@@ -3294,6 +3450,16 @@ public class InitData implements CommandLineRunner {
         seedOrderItem("oi300_2", orders.get("FWD1-20261022-300"), variants.get("FWDEMO1-P043-V012"), "Quần leggings Sportswear Classic", "Navy / S", new BigDecimal("413000"), new BigDecimal("413000"), 3, new BigDecimal("1239000"), dt("2026-10-22 11:40:00"), dt("2026-10-22 11:40:00"));
         seedOrderItem("oi300_3", orders.get("FWD1-20261022-300"), variants.get("FWDEMO1-P024-V004"), "Quần Jeans Nam Copper Denim Slim Fit", "Xanh nhạt / 29", new BigDecimal("509000"), new BigDecimal("509000"), 2, new BigDecimal("1018000"), dt("2026-10-22 11:40:00"), dt("2026-10-22 11:40:00"));
         seedOrderItem("oi300_4", orders.get("FWD1-20261022-300"), variants.get("FWDEMO1-P023-V004"), "Quần Jeans Nam Basics dáng Straight", "Đen / 31", new BigDecimal("449000"), new BigDecimal("449000"), 2, new BigDecimal("898000"), dt("2026-10-22 11:40:00"), dt("2026-10-22 11:40:00"));
+        seedOrderItem("oi301_1", orders.get("FWD1-20261101-301"), variants.get("FWOWEN1-001-APV258035R26-004"), "Áo Polo - APV258035R26", "XANH NAVY / M", new BigDecimal("344000"), new BigDecimal("344000"), 1, new BigDecimal("344000"), dt("2026-11-01 09:15:00"), dt("2026-11-01 09:15:00"));
+        seedOrderItem("oi301_2", orders.get("FWD1-20261101-301"), variants.get("FWOWEN1-008-AR258043DR26-003"), "AR258043DR26.1-Áo sơ mi", "BUL / 40", new BigDecimal("395000"), new BigDecimal("395000"), 1, new BigDecimal("395000"), dt("2026-11-01 09:15:00"), dt("2026-11-01 09:15:00"));
+        seedOrderItem("oi302_1", orders.get("FWD1-20261102-302"), variants.get("FWOWEN1-004-APV261556-002"), "Áo Polo - APV261556", "rêu / L", new BigDecimal("720000"), new BigDecimal("720000"), 1, new BigDecimal("720000"), dt("2026-11-02 11:00:00"), dt("2026-11-02 11:00:00"));
+        seedOrderItem("oi302_2", orders.get("FWD1-20261102-302"), variants.get("FWOWEN1-015-QST261096-003"), "Quần nam - QST261096", "BE / 31", new BigDecimal("612000"), new BigDecimal("612000"), 1, new BigDecimal("612000"), dt("2026-11-02 11:00:00"), dt("2026-11-02 11:00:00"));
+        seedOrderItem("oi303_1", orders.get("FWD1-20261103-303"), variants.get("FWOWEN1-009-AB258041NTR26-002"), "AB258041NTR26.1-Áo sơ mi", "XANH NAVY / 39", new BigDecimal("365500"), new BigDecimal("365500"), 1, new BigDecimal("365500"), dt("2026-11-03 14:10:00"), dt("2026-11-03 14:10:00"));
+        seedOrderItem("oi303_2", orders.get("FWD1-20261103-303"), variants.get("FWOWEN1-017-QRT263043-004"), "QRT263043-Quần tây", "BE / 32", new BigDecimal("760000"), new BigDecimal("760000"), 1, new BigDecimal("760000"), dt("2026-11-03 14:10:00"), dt("2026-11-03 14:10:00"));
+        seedOrderItem("oi304_1", orders.get("FWD1-20261104-304"), variants.get("FWOWEN1-012-AB260098NT-003"), "Áo sơ mi - AB260098NT", "GR / 40", new BigDecimal("680000"), new BigDecimal("680000"), 1, new BigDecimal("680000"), dt("2026-11-04 08:30:00"), dt("2026-11-04 08:30:00"));
+        seedOrderItem("oi304_2", orders.get("FWD1-20261104-304"), variants.get("FWOWEN1-019-SK261012-004"), "Quần short - SK261012", "GRL / 32", new BigDecimal("590000"), new BigDecimal("590000"), 1, new BigDecimal("590000"), dt("2026-11-04 08:30:00"), dt("2026-11-04 08:30:00"));
+        seedOrderItem("oi305_1", orders.get("FWD1-20261105-305"), variants.get("FWOWEN1-001-APV258035R26-003"), "Áo Polo - APV258035R26", "XANH NAVY / L", new BigDecimal("344000"), new BigDecimal("344000"), 1, new BigDecimal("344000"), dt("2026-11-05 10:20:00"), dt("2026-11-05 10:20:00"));
+        seedOrderItem("oi305_2", orders.get("FWD1-20261105-305"), variants.get("FWOWEN1-008-AR258043DR26-004"), "AR258043DR26.1-Áo sơ mi", "BUL / 41", new BigDecimal("395000"), new BigDecimal("395000"), 1, new BigDecimal("395000"), dt("2026-11-05 10:20:00"), dt("2026-11-05 10:20:00"));
     }
 
     private void seedAllPaymentTransactionsBatch1() {
@@ -3609,6 +3775,11 @@ public class InitData implements CommandLineRunner {
         seedPaymentTransaction("FWPT1-REFUND-002", "REQ-FWPT1-REFUND-002", null, new BigDecimal("237000"), TransactionStatus.REFUNDED, "{\"demo\":true,\"batch\":\"FW-DEMO-V2\",\"no_real_payment\":true,\"direction\":\"REFUND\",\"return_code\":\"FWR1-002\",\"merchandise_refund\":262000,\"return_shipping_fee\":25000,\"original_shipping_refund\":0,\"fee_consent_at\":\"2026-10-12 09:15:00\",\"warehouse_received_at\":\"2026-10-13 11:00:00\",\"inspection_accepted_at\":\"2026-10-13 12:00:00\",\"bank_details_confirmed_at\":\"2026-10-12 09:30:00\",\"proof_reference\":\"DEMO-BANK-RETURN-002\",\"proof_is_simulated\":true}", dt("2026-10-13 13:00:00"), orders.get("FWD1-20261005-262"), pm_bank, dt("2026-10-13 13:00:00"), dt("2026-10-13 13:00:00"));
         seedPaymentTransaction("FWPT1-REFUND-006", "REQ-FWPT1-REFUND-006", null, new BigDecimal("693000"), TransactionStatus.REFUNDED, "{\"demo\":true,\"batch\":\"FW-DEMO-V2\",\"no_real_payment\":true,\"direction\":\"REFUND\",\"return_code\":\"FWR1-006\",\"merchandise_refund\":718000,\"return_shipping_fee\":25000,\"original_shipping_refund\":0,\"fee_consent_at\":\"2026-10-12 09:15:00\",\"warehouse_received_at\":\"2026-10-13 11:00:00\",\"inspection_accepted_at\":\"2026-10-13 12:00:00\",\"bank_details_confirmed_at\":\"2026-10-12 09:30:00\",\"proof_reference\":\"DEMO-BANK-RETURN-006\",\"proof_is_simulated\":true}", dt("2026-10-13 13:00:00"), orders.get("FWD1-20261007-266"), pm_bank, dt("2026-10-13 13:00:00"), dt("2026-10-13 13:00:00"));
         seedPaymentTransaction("FWPT1-REFUND-007", "REQ-FWPT1-REFUND-007", null, new BigDecimal("573000"), TransactionStatus.REFUNDED, "{\"demo\":true,\"batch\":\"FW-DEMO-V2\",\"no_real_payment\":true,\"direction\":\"REFUND\",\"return_code\":\"FWR1-007\",\"merchandise_refund\":598000,\"return_shipping_fee\":25000,\"original_shipping_refund\":0,\"fee_consent_at\":\"2026-10-12 09:15:00\",\"warehouse_received_at\":\"2026-10-13 11:00:00\",\"inspection_accepted_at\":\"2026-10-13 12:00:00\",\"bank_details_confirmed_at\":\"2026-10-12 09:30:00\",\"proof_reference\":\"DEMO-BANK-RETURN-007\",\"proof_is_simulated\":true}", dt("2026-10-13 13:00:00"), orders.get("FWD1-20261007-267"), pm_bank, dt("2026-10-13 13:00:00"), dt("2026-10-13 13:00:00"));
+        seedPaymentTransaction("FWPT1-301", "REQ-FWPT1-301", "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?orderId=FWD1-20261101-301", new BigDecimal("769000"), TransactionStatus.SUCCESS, "{\"demo\":true,\"no_real_payment\":true,\"direction\":\"COLLECTION\",\"method\":\"BANK\",\"order_code\":\"FWD1-20261101-301\",\"event\":\"SIMULATED_COLLECTION_SUCCESS\"}", dt("2026-11-01 09:20:00"), orders.get("FWD1-20261101-301"), pm_bank, dt("2026-11-01 09:15:00"), dt("2026-11-01 09:20:00"));
+        seedPaymentTransaction("FWPT1-302", "REQ-FWPT1-302", null, new BigDecimal("1362000"), TransactionStatus.SUCCESS, "{\"demo\":true,\"no_real_payment\":true,\"direction\":\"COLLECTION\",\"method\":\"COD\",\"order_code\":\"FWD1-20261102-302\",\"event\":\"SIMULATED_COLLECTION_SUCCESS\"}", dt("2026-11-05 15:20:00"), orders.get("FWD1-20261102-302"), pm_cod, dt("2026-11-02 11:00:00"), dt("2026-11-05 15:20:00"));
+        seedPaymentTransaction("FWPT1-303", "REQ-FWPT1-303", "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?orderId=FWD1-20261103-303", new BigDecimal("1155500"), TransactionStatus.SUCCESS, "{\"demo\":true,\"no_real_payment\":true,\"direction\":\"COLLECTION\",\"method\":\"BANK\",\"order_code\":\"FWD1-20261103-303\",\"event\":\"SIMULATED_COLLECTION_SUCCESS\"}", dt("2026-11-03 14:15:00"), orders.get("FWD1-20261103-303"), pm_bank, dt("2026-11-03 14:10:00"), dt("2026-11-03 14:15:00"));
+        seedPaymentTransaction("FWPT1-304", "REQ-FWPT1-304", null, new BigDecimal("1300000"), TransactionStatus.SUCCESS, "{\"demo\":true,\"no_real_payment\":true,\"direction\":\"COLLECTION\",\"method\":\"COD\",\"order_code\":\"FWD1-20261104-304\",\"event\":\"SIMULATED_COLLECTION_SUCCESS\"}", dt("2026-11-07 16:45:00"), orders.get("FWD1-20261104-304"), pm_cod, dt("2026-11-04 08:30:00"), dt("2026-11-07 16:45:00"));
+        seedPaymentTransaction("FWPT1-305", "REQ-FWPT1-305", "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?orderId=FWD1-20261105-305", new BigDecimal("769000"), TransactionStatus.SUCCESS, "{\"demo\":true,\"no_real_payment\":true,\"direction\":\"COLLECTION\",\"method\":\"BANK\",\"order_code\":\"FWD1-20261105-305\",\"event\":\"SIMULATED_COLLECTION_SUCCESS\"}", dt("2026-11-05 10:25:00"), orders.get("FWD1-20261105-305"), pm_bank, dt("2026-11-05 10:20:00"), dt("2026-11-05 10:25:00"));
     }
 
     private void seedAllReturnsAndReviews() {
@@ -3664,6 +3835,91 @@ public class InitData implements CommandLineRunner {
         seedReturnRequestImage(r08, "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905267/fashion_website/demo/fashion-v1/products/p036-01-7d57a3a65e9f4ea1.jpg", dt("2026-10-11 16:58:00"), dt("2026-10-11 16:58:00"));
         seedReturnRequestImage(r09, "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905296/fashion_website/demo/fashion-v1/products/p046-01-0a6280468a2b178b.jpg", dt("2026-10-12 18:58:00"), dt("2026-10-12 18:58:00"));
         seedReturnRequestImage(r10, "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905166/fashion_website/demo/fashion-v1/products/p004-01-921ca58a3161752e.jpg", dt("2026-10-14 10:16:00"), dt("2026-10-14 10:16:00"));
+
+        // Bổ sung các phiếu trả hàng đa dạng lý do (DEFECTIVE, WRONG_ITEM) & đầy đủ trạng thái còn thiếu
+        ReturnRequest r11 = seedReturnRequest("FWR1-011", ha01, orders.get("FWD1-20260923-240"), ReturnRequestType.RETURN, "DEFECTIVE", "Một chiếc quần bị bung chỉ đường may ở phần cạp lưng ngay khi mở hộp.", ReturnRequestStatus.INSPECTING, false, false, dt("2026-09-26 10:00:00"), dt("2026-09-28 14:00:00"));
+        r11.setApprovedBy(staff01.getId());
+        r11.setApprovedAt(dt("2026-09-26 11:30:00"));
+        r11.setHandoverDeadline(dt("2026-10-03 17:00:00"));
+        r11.setHandedOverAt(dt("2026-09-27 10:00:00"));
+        r11.setReceivedAt(dt("2026-09-28 14:00:00"));
+        returnRequestRepository.save(r11);
+        seedReturnRequestItem(r11, orderItems.get("oi240_1"), variants.get("FWDEMO1-P014-V003"), 1, 0, false, dt("2026-09-26 10:00:00"), dt("2026-09-26 10:00:00"));
+        seedReturnRequestImage(r11, "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905199/fashion_website/demo/fashion-v1/products/p014-01-75fa55041ae3b6a6.jpg", dt("2026-09-26 10:00:00"), dt("2026-09-26 10:00:00"));
+
+        ReturnRequest r12 = seedReturnRequest("FWR1-012", an01, orders.get("FWD1-20260923-242"), ReturnRequestType.RETURN, "WRONG_ITEM", "Mình đặt 2 quần size 29 nhưng có 1 chiếc bị giao nhầm sang size 30.", ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK, false, false, dt("2026-09-26 15:00:00"), dt("2026-09-29 10:30:00"));
+        r12.setApprovedBy(staff01.getId());
+        r12.setApprovedAt(dt("2026-09-26 16:00:00"));
+        r12.setHandoverDeadline(dt("2026-10-03 17:00:00"));
+        r12.setHandedOverAt(dt("2026-09-27 14:00:00"));
+        r12.setReceivedAt(dt("2026-09-29 09:00:00"));
+        r12.setInspectedAt(dt("2026-09-29 10:30:00"));
+        r12.setInspectionResultSentAt(dt("2026-09-29 10:30:00"));
+        r12.setInspectedBy(staff01.getId());
+        r12.setItemsRefundAmount(new BigDecimal("458100"));
+        r12.setReturnShippingFee(BigDecimal.ZERO);
+        r12.setRefundAmount(new BigDecimal("458100"));
+        returnRequestRepository.save(r12);
+        seedReturnRequestItem(r12, orderItems.get("oi242_1"), variants.get("FWDEMO1-P024-V004"), 2, 1, 0, false, new BigDecimal("458100"), "Chấp nhận hoàn 1 chiếc giao nhầm size, chiếc còn lại đúng mẫu.", dt("2026-09-26 15:00:00"), dt("2026-09-29 10:30:00"));
+        seedReturnRequestImage(r12, "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905233/fashion_website/demo/fashion-v1/products/p024-01-4382aa32b5046d1b.jpg", dt("2026-09-26 15:00:00"), dt("2026-09-26 15:00:00"));
+
+        ReturnRequest r13 = seedReturnRequest("FWR1-013", nam01, orders.get("FWD1-20260923-243"), ReturnRequestType.RETURN, "DEFECTIVE", "Áo bị loang màu nhẹ ở phần ngực trước khi mở bao bì.", ReturnRequestStatus.WAITING_REFUND, false, true, dt("2026-09-26 18:00:00"), dt("2026-09-29 15:00:00"));
+        r13.setApprovedBy(staff01.getId());
+        r13.setApprovedAt(dt("2026-09-27 09:00:00"));
+        r13.setHandoverDeadline(dt("2026-10-04 17:00:00"));
+        r13.setHandedOverAt(dt("2026-09-28 10:00:00"));
+        r13.setReceivedAt(dt("2026-09-29 11:00:00"));
+        r13.setInspectedAt(dt("2026-09-29 15:00:00"));
+        r13.setInspectionResultSentAt(dt("2026-09-29 15:00:00"));
+        r13.setRefundEligibleAt(dt("2026-09-29 15:00:00"));
+        r13.setInspectedBy(staff01.getId());
+        r13.setItemsRefundAmount(new BigDecimal("239000"));
+        r13.setReturnShippingFee(BigDecimal.ZERO);
+        r13.setRefundAmount(new BigDecimal("239000"));
+        r13.setBankName("VietinBank");
+        r13.setAccountNumber("104871234560");
+        r13.setAccountHolderName("PHAM VAN NAM");
+        r13.setCustomerRespondedAt(dt("2026-09-27 09:30:00"));
+        returnRequestRepository.save(r13);
+        seedReturnRequestItem(r13, orderItems.get("oi243_1"), variants.get("FWDEMO1-P001-V004"), 1, 1, 0, false, new BigDecimal("239000"), "Xác nhận lỗi loang màu nhà sản xuất, đủ điều kiện hoàn tiền 100%.", dt("2026-09-26 18:00:00"), dt("2026-09-29 15:00:00"));
+        seedReturnRequestImage(r13, "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905150/fashion_website/demo/fashion-v1/products/p001-01-fc211a271af84d70.jpg", dt("2026-09-26 18:00:00"), dt("2026-09-26 18:00:00"));
+
+        ReturnRequest r14 = seedReturnRequest("FWR1-014", an01, orders.get("FWD1-20260924-244"), ReturnRequestType.RETURN, "CHANGE_OF_MIND", "Mình đổi ý muốn giữ lại mặc vì thử lại thấy khá vừa vặn, xin hủy yêu cầu trả hàng.", ReturnRequestStatus.CANCELLED, false, false, dt("2026-09-27 11:00:00"), dt("2026-09-27 14:20:00"));
+        r14.setResolvedAt(dt("2026-09-27 14:20:00"));
+        r14.setCompletedAt(dt("2026-09-27 14:20:00"));
+        returnRequestRepository.save(r14);
+        seedReturnRequestItem(r14, orderItems.get("oi244_1"), variants.get("FWDEMO1-P008-V017"), 1, 0, false, dt("2026-09-27 11:00:00"), dt("2026-09-27 11:00:00"));
+
+        ReturnRequest r15 = seedReturnRequest("FWR1-015", nam01, orders.get("FWD1-20260925-245"), ReturnRequestType.RETURN, "WRONG_ITEM", "Shop giao nhầm màu xanh đậm thay vì màu mình đặt trên đơn.", ReturnRequestStatus.INSPECTING, true, false, dt("2026-09-28 09:30:00"), dt("2026-09-30 10:00:00"));
+        r15.setApprovedBy(staff01.getId());
+        r15.setApprovedAt(dt("2026-09-28 11:00:00"));
+        r15.setHandoverDeadline(dt("2026-10-05 17:00:00"));
+        r15.setHandedOverAt(dt("2026-09-29 09:00:00"));
+        r15.setReceivedAt(dt("2026-09-30 10:00:00"));
+        returnRequestRepository.save(r15);
+        seedReturnRequestItem(r15, orderItems.get("oi245_1"), variants.get("FWDEMO1-P029-V007"), 1, 0, false, dt("2026-09-28 09:30:00"), dt("2026-09-28 09:30:00"));
+        seedReturnRequestImage(r15, "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905248/fashion_website/demo/fashion-v1/products/p029-01-43f7bb9c2cc6f6d4.jpg", dt("2026-09-28 09:30:00"), dt("2026-09-28 09:30:00"));
+
+        ReturnRequest r16 = seedReturnRequest("FWR1-016", lan01, orders.get("FWD1-20260925-246"), ReturnRequestType.RETURN, "DEFECTIVE", "Phần dây rút cạp quần bị tuột đầu khóa nhựa ngay lúc nhận hàng.", ReturnRequestStatus.WAITING_REFUND, true, true, dt("2026-09-28 14:00:00"), dt("2026-10-01 11:00:00"));
+        r16.setApprovedBy(staff01.getId());
+        r16.setApprovedAt(dt("2026-09-28 15:00:00"));
+        r16.setHandoverDeadline(dt("2026-10-05 17:00:00"));
+        r16.setHandedOverAt(dt("2026-09-29 14:00:00"));
+        r16.setReceivedAt(dt("2026-09-30 16:00:00"));
+        r16.setInspectedAt(dt("2026-10-01 11:00:00"));
+        r16.setInspectionResultSentAt(dt("2026-10-01 11:00:00"));
+        r16.setRefundEligibleAt(dt("2026-10-01 11:00:00"));
+        r16.setInspectedBy(staff01.getId());
+        r16.setItemsRefundAmount(new BigDecimal("262000"));
+        r16.setReturnShippingFee(BigDecimal.ZERO);
+        r16.setRefundAmount(new BigDecimal("262000"));
+        r16.setBankName("BIDV");
+        r16.setAccountNumber("3141000234567");
+        r16.setAccountHolderName("TRAN THI LAN");
+        r16.setCustomerRespondedAt(dt("2026-09-28 15:20:00"));
+        returnRequestRepository.save(r16);
+        seedReturnRequestItem(r16, orderItems.get("oi246_1"), variants.get("FWDEMO1-P036-V006"), 1, 1, 0, false, new BigDecimal("262000"), "Dây rút bị lỗi phụ kiện từ nhà cung cấp, chấp nhận hoàn tiền 100%.", dt("2026-09-28 14:00:00"), dt("2026-10-01 11:00:00"));
+        seedReturnRequestImage(r16, "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905267/fashion_website/demo/fashion-v1/products/p036-01-7d57a3a65e9f4ea1.jpg", dt("2026-09-28 14:00:00"), dt("2026-09-28 14:00:00"));
         seedProductReview("review001", dung01, p006, orderItems.get("oi147_1"), 5, "Áo sơ mi chất vải cotton rất mát, mặc ôm dáng vừa vặn đi làm rất lịch sự.", 178, 54, 3, dt("2026-08-28 09:15:00"), dt("2026-08-28 09:15:00"));
         seedProductReview("review002", an01, p047, orderItems.get("oi105_2"), 2, "Quần tây chất vải hơi mỏng so với hình chụp, form bị rộng bụng phải đi bóp lại.", 181, 48, 3, dt("2026-09-02 14:20:00"), dt("2026-09-02 14:20:00"));
         seedProductReview("review003", mai01, p034, orderItems.get("oi039_1"), 4, "Váy xếp ly form đẹp, đường may chỉn chu, giao hàng nhanh trong 2 ngày.", 155, 74, 3, dt("2026-09-06 18:30:00"), dt("2026-09-06 18:30:00"));
@@ -3764,6 +4020,16 @@ public class InitData implements CommandLineRunner {
         seedProductReview("review098", binh01, p012, orderItems.get("oi148_2"), 5, "[ĐÁNH GIÁ GIẢ LẬP — KHÔNG PHẢI Ý KIẾN KHÁCH THẬT] Form mặc vừa, chất vải phù hợp nhu cầu demo. Ảnh nếu có là ảnh sản phẩm dùng minh họa.", 180, 53, 1, dt("2026-07-13 06:15:00"), dt("2026-07-13 06:15:00"));
         seedProductReview("review099", nam01, p032, orderItems.get("oi193_1"), 5, "[ĐÁNH GIÁ GIẢ LẬP — KHÔNG PHẢI Ý KIẾN KHÁCH THẬT] Form mặc vừa, chất vải phù hợp nhu cầu demo. Ảnh nếu có là ảnh sản phẩm dùng minh họa.", 184, 59, 2, dt("2026-08-22 23:38:00"), dt("2026-08-22 23:38:00"));
         seedProductReview("review100", mai01, p021, orderItems.get("oi076_2"), 4, "[ĐÁNH GIÁ GIẢ LẬP — KHÔNG PHẢI Ý KIẾN KHÁCH THẬT] Màu và size đúng lựa chọn, trải nghiệm mô phỏng tốt. Ảnh nếu có là ảnh sản phẩm dùng minh họa.", 153, 72, 1, dt("2026-04-28 00:39:00"), dt("2026-04-28 00:39:00"));
+        seedProductReview("review101", truong01, owen_p001, orderItems.get("oi301_1"), 5, "Áo polo Owen chất cotton pha mặc rất mát, cổ áo đứng form lịch sự, đi làm hay đi chơi đều hợp.", 172, 65, 2, dt("2026-11-05 14:00:00"), dt("2026-11-05 14:00:00"));
+        seedProductReview("review102", truong01, owen_p008, orderItems.get("oi301_2"), 5, "Áo sơ mi Owen ít nhăn, đường may tỉ mỉ, mặc cả ngày ở văn phòng vẫn giữ nếp phẳng đẹp.", 172, 65, 2, dt("2026-11-05 14:05:00"), dt("2026-11-05 14:05:00"));
+        seedProductReview("review103", an01, owen_p004, orderItems.get("oi302_1"), 5, "Vải dệt mịn mượt, màu rêu bên ngoài rất sang, đóng gói cẩn thận.", 175, 70, 2, dt("2026-11-06 10:15:00"), dt("2026-11-06 10:15:00"));
+        seedProductReview("review104", an01, owen_p015, orderItems.get("oi302_2"), 4, "Quần tây dáng đứng đẹp, co giãn nhẹ ngồi thoải mái. Giao hàng nhanh.", 175, 70, 2, dt("2026-11-06 15:00:00"), dt("2026-11-06 15:00:00"));
+        seedProductReview("review105", binh01, owen_p009, orderItems.get("oi303_1"), 5, "Màu xanh navy tôn da, cổ áo cứng cáp dễ thắt cà vạt, rất ưng ý.", 170, 68, 2, dt("2026-11-07 11:20:00"), dt("2026-11-07 11:20:00"));
+        seedProductReview("review106", binh01, owen_p017, orderItems.get("oi303_2"), 4, "Quần tây cạp lót êm, không bị hằn khi sơ vin, đáng tiền.", 170, 68, 2, dt("2026-11-07 14:20:00"), dt("2026-11-07 14:20:00"));
+        seedProductReview("review107", cuong01, owen_p012, orderItems.get("oi304_1"), 5, "Chất sơ mi mềm nhẹ, thoáng khí, mặc mùa nóng không bị bí.", 178, 72, 2, dt("2026-11-08 09:45:00"), dt("2026-11-08 09:45:00"));
+        seedProductReview("review108", cuong01, owen_p019, orderItems.get("oi304_2"), 4, "Quần short kaki dài ngang gối lịch sự, co giãn vừa phải dễ vận động.", 178, 72, 2, dt("2026-11-08 17:10:00"), dt("2026-11-08 17:10:00"));
+        seedProductReview("review109", dung01, owen_p001, orderItems.get("oi305_1"), 4, "Áo polo form chuẩn, màu xanh navy dễ phối quần kaki.", 168, 63, 2, dt("2026-11-09 10:00:00"), dt("2026-11-09 10:00:00"));
+        seedProductReview("review110", dung01, owen_p008, orderItems.get("oi305_2"), 5, "Sơ mi Regular Fit mặc rất thoải mái, không bị bó phần vai.", 168, 63, 2, dt("2026-11-09 16:30:00"), dt("2026-11-09 16:30:00"));
         seedProductReviewImage(reviews.get("review001"), "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905174/fashion_website/demo/fashion-v1/products/p006-02-505e7dba965e5eed.jpg", "IMAGE", 0, dt("2026-08-28 09:15:00"), dt("2026-08-28 09:15:00"));
         seedProductReviewImage(reviews.get("review002"), "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905300/fashion_website/demo/fashion-v1/products/p047-02-ef063e28e56c0d6c.jpg", "IMAGE", 0, dt("2026-09-02 14:20:00"), dt("2026-09-02 14:20:00"));
         seedProductReviewImage(reviews.get("review003"), "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905262/fashion_website/demo/fashion-v1/products/p034-02-1c9d2b786137fa5d.jpg", "IMAGE", 0, dt("2026-09-06 18:30:00"), dt("2026-09-06 18:30:00"));
@@ -3794,6 +4060,213 @@ public class InitData implements CommandLineRunner {
         seedProductReviewImage(reviews.get("review028"), "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905194/fashion_website/demo/fashion-v1/products/p012-02-22289e05a202143e.jpg", "IMAGE", 0, dt("2026-09-28 03:12:00"), dt("2026-09-28 03:12:00"));
         seedProductReviewImage(reviews.get("review029"), "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905256/fashion_website/demo/fashion-v1/products/p032-02-8f1d5e1a8c1743d0.jpg", "IMAGE", 0, dt("2026-03-21 00:43:00"), dt("2026-03-21 00:43:00"));
         seedProductReviewImage(reviews.get("review030"), "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905260/fashion_website/demo/fashion-v1/products/p033-02-40fd16097b207d25.jpg", "IMAGE", 0, dt("2026-02-08 11:39:00"), dt("2026-02-08 11:39:00"));
+        seedProductReviewImage(reviews.get("review101"), "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905311/fashion_website/demo/owen-v1/products/owen-001-01-cc49485e2d2f8ab7.jpg", "IMAGE", 0, dt("2026-11-05 14:00:00"), dt("2026-11-05 14:00:00"));
+        seedProductReviewImage(reviews.get("review102"), "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905334/fashion_website/demo/owen-v1/products/owen-008-01-3859473c722e24c0.jpg", "IMAGE", 0, dt("2026-11-05 14:05:00"), dt("2026-11-05 14:05:00"));
+        seedProductReviewImage(reviews.get("review109"), "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905312/fashion_website/demo/owen-v1/products/owen-001-02-c64909fb029f659d.jpg", "IMAGE", 0, dt("2026-11-09 10:00:00"), dt("2026-11-09 10:00:00"));
+        seedProductReviewImage(reviews.get("review110"), "https://res.cloudinary.com/n8agmdkc/image/upload/v1792905335/fashion_website/demo/owen-v1/products/owen-008-02-fb4f3cd209703b19.jpg", "IMAGE", 0, dt("2026-11-09 16:30:00"), dt("2026-11-09 16:30:00"));
+
+        seedAdditionalReviewsAndSyncRatings();
+    }
+
+    private void seedAdditionalReviewsAndSyncRatings() {
+        entityManager.flush();
+
+        Set<String> noReviewSlugs = Set.of(
+                "fw-demo-v1-004-tshirt-running-men-heart-beat-exdry-advance-motion",
+                "fw-demo-v1-048-legging-full-length-light-support",
+                "fw-demo-v1-049-vay-thun-knit-aline-pickleball-driveshot-essentials",
+                "fw-demo-v1-050-vay-high-waist-pickleball-essentials",
+                "fw-owen-v1-020-sk261016-quan-short"
+        );
+        Set<String> hotSlugs = Set.of(
+                "fw-demo-v1-001-ao-thun-nam-cotton-compact-chong-nhan",
+                "fw-demo-v1-032-ao-polo-nu-pickleball-exdry-essentials",
+                "fw-owen-v1-001-apv258035r26-ao-polo",
+                "fw-owen-v1-008-ar258043dr26-1-ao-so-mi"
+        );
+        List<User> customers = List.of(truong01, an01, binh01, cuong01, dung01, ha01, lan01, mai01, nam01);
+        String[] sampleComments = {
+                "Chất vải mềm mịn, mặc thoáng mát và giữ form tốt sau khi giặt.",
+                "Đường may cẩn thận, đúng màu đúng size như mô tả trên web.",
+                "Giao hàng nhanh, đóng gói gọn gàng. Mặc đi làm hay đi chơi đều ổn.",
+                "Form dáng vừa vặn, độ co giãn thoải mái khi vận động cả ngày.",
+                "Sản phẩm chất lượng tốt trong tầm giá, sẽ tiếp tục ủng hộ shop.",
+                "Vải nhẹ và thấm hút mồ hôi khá tốt, mặc không bị bí bách.",
+                "Màu sắc thực tế đẹp, thử lên người rất tôn dáng."
+        };
+        int[] sampleRatings = {5, 5, 4, 5, 4, 5, 4, 3, 5, 4};
+
+        // Chuẩn bị 15 đơn DELIVERED bổ sung để cấp OrderItem hợp lệ cho các sản phẩm chưa đủ review
+        List<Order> reviewOrders = new ArrayList<>();
+        for (int i = 1; i <= 15; i++) {
+            String code = String.format("FWD1-20261110-REV-%02d", i);
+            User buyer = customers.get((i - 1) % customers.size());
+            LocalDateTime created = dt("2026-11-10 09:00:00").plusHours(i);
+            LocalDateTime delivered = created.plusDays(2);
+            Order ord = orderRepository.findByOrderCode(code).orElse(null);
+            if (ord == null) {
+                ord = seedOrder(code, buyer, buyer.getFullname(), buyer.getPhone(),
+                        "Địa chỉ giao hàng mặc định của " + buyer.getUsername(),
+                        ShippingProvider.GHN, String.format("GHN20261110R%02d", i),
+                        BigDecimal.ZERO, new BigDecimal("30000"), BigDecimal.ZERO, new BigDecimal("30000"),
+                        OrderStatus.DELIVERED, delivered, PaymentStatus.PAID,
+                        "Giao hàng giờ hành chính, vui lòng gọi điện trước khi tới.",
+                        created, delivered);
+            } else {
+                orders.put(code, ord);
+                trackSeeded(ord, ord.getId());
+            }
+            reviewOrders.add(ord);
+        }
+
+        List<Product> allProducts = productRepository.findAll();
+        for (Product product : allProducts) {
+            List<ProductReview> existingReviews = entityManager.createQuery(
+                            "SELECT pr FROM ProductReview pr WHERE pr.product.id = :pid", ProductReview.class)
+                    .setParameter("pid", product.getId())
+                    .getResultList();
+
+            if (noReviewSlugs.contains(product.getSlug())) {
+                product.setAverageRating(null);
+                product.setReviewCount(0);
+                productRepository.save(product);
+                continue;
+            }
+
+            int currentCount = existingReviews.size();
+            int targetCount = hotSlugs.contains(product.getSlug())
+                    ? 12
+                    : Math.min(Math.max(currentCount, 5 + Math.floorMod(product.getSlug().hashCode(), 5)), 15);
+
+            if (currentCount < targetCount) {
+                List<OrderItem> availableItems = entityManager.createQuery(
+                                "SELECT oi FROM OrderItem oi JOIN oi.order o "
+                                        + "WHERE o.orderStatus = :status AND oi.productVariant.product.id = :pid "
+                                        + "AND NOT EXISTS (SELECT 1 FROM ProductReview pr WHERE pr.orderItem.id = oi.id AND pr.product.id = :pid) "
+                                        + "ORDER BY oi.id ASC", OrderItem.class)
+                        .setParameter("status", OrderStatus.DELIVERED)
+                        .setParameter("pid", product.getId())
+                        .getResultList();
+
+                List<ProductVariant> productVariants = entityManager.createQuery(
+                                "SELECT v FROM ProductVariant v WHERE v.product.id = :pid ORDER BY v.id ASC",
+                                ProductVariant.class)
+                        .setParameter("pid", product.getId())
+                        .getResultList();
+
+                List<String> productImgUrls = entityManager.createQuery(
+                                "SELECT pi.imageUrl FROM ProductImage pi WHERE pi.product.id = :pid ORDER BY pi.displayOrder ASC",
+                                String.class)
+                        .setParameter("pid", product.getId())
+                        .setMaxResults(2)
+                        .getResultList();
+
+                int availIdx = 0;
+                int orderSlot = 0;
+                int needed = targetCount - currentCount;
+
+                for (int k = 0; k < needed; k++) {
+                    OrderItem oi;
+                    User reviewer;
+                    LocalDateTime reviewTime;
+
+                    if (availIdx < availableItems.size()) {
+                        oi = availableItems.get(availIdx++);
+                        reviewer = oi.getOrder().getUser();
+                        reviewTime = oi.getOrder().getDeliveredAt() != null
+                                ? oi.getOrder().getDeliveredAt().plusDays(1)
+                                : dt("2026-11-12 10:00:00").plusHours(k);
+                    } else {
+                        if (productVariants.isEmpty()) {
+                            break;
+                        }
+                        Order targetOrder = null;
+                        ProductVariant chosenVariant = productVariants.get(k % productVariants.size());
+                        while (orderSlot < reviewOrders.size()) {
+                            Order candidate = reviewOrders.get(orderSlot++);
+                            boolean alreadyHasItem = orderItemRepository
+                                    .findFirstByOrderIdAndProductVariantId(candidate.getId(), chosenVariant.getId())
+                                    .isPresent();
+                            if (!alreadyHasItem) {
+                                targetOrder = candidate;
+                                break;
+                            }
+                        }
+                        if (targetOrder == null) {
+                            break;
+                        }
+                        BigDecimal price = chosenVariant.getPrice() != null ? chosenVariant.getPrice() : product.getBasePrice();
+                        String itemKey = "oi_rev_" + product.getId() + "_" + targetOrder.getId();
+                        oi = seedOrderItem(itemKey, targetOrder, chosenVariant, product.getName(),
+                                chosenVariant.getColor() + " / " + chosenVariant.getSize(),
+                                price, price, 1, price, targetOrder.getCreatedAt(), targetOrder.getCreatedAt());
+                        reviewer = targetOrder.getUser();
+                        reviewTime = targetOrder.getDeliveredAt().plusHours(2 + k);
+                    }
+
+                    int seedIdx = Math.floorMod(product.getId().intValue() + k, sampleRatings.length);
+                    int rating = sampleRatings[seedIdx];
+                    String comment = sampleComments[(product.getId().intValue() + k) % sampleComments.length];
+                    int height = 158 + ((product.getId().intValue() + k * 3) % 24);
+                    int weight = 50 + ((product.getId().intValue() + k * 5) % 28);
+                    int fitRating = (rating >= 4) ? 2 : 1;
+
+                    String revKey = "review_auto_" + product.getId() + "_" + oi.getId();
+                    ProductReview savedRev = seedProductReview(revKey, reviewer, product, oi,
+                            rating, comment, height, weight, fitRating, reviewTime, reviewTime);
+
+                    if (k % 3 == 0 && !productImgUrls.isEmpty()) {
+                        seedProductReviewImage(savedRev, productImgUrls.get(k % productImgUrls.size()),
+                                "IMAGE", 0, reviewTime, reviewTime);
+                    }
+                }
+            }
+        }
+
+        entityManager.flush();
+
+        // Cập nhật lại subtotal/totalAmount và PaymentTransaction cho 15 đơn REV nếu có item
+        for (int i = 0; i < reviewOrders.size(); i++) {
+            Order ord = reviewOrders.get(i);
+            BigDecimal sum = entityManager.createQuery(
+                            "SELECT COALESCE(SUM(oi.totalPrice), 0) FROM OrderItem oi WHERE oi.order.id = :oid",
+                            BigDecimal.class)
+                    .setParameter("oid", ord.getId())
+                    .getSingleResult();
+            if (sum != null && sum.signum() > 0) {
+                ord.setSubtotal(sum);
+                ord.setTotalAmount(sum.add(ord.getShippingFee()));
+                orderRepository.save(ord);
+                String txCode = String.format("FWPT1-REV-%02d", i + 1);
+                seedPaymentTransaction(txCode, "REQ-" + txCode, null, ord.getTotalAmount(),
+                        TransactionStatus.SUCCESS,
+                        "{\"demo\":true,\"no_real_payment\":true,\"direction\":\"COLLECTION\",\"method\":\"COD\",\"order_code\":\""
+                                + ord.getOrderCode() + "\",\"event\":\"SIMULATED_COLLECTION_SUCCESS\"}",
+                        ord.getDeliveredAt(), ord, pm_cod, ord.getCreatedAt(), ord.getDeliveredAt());
+            }
+        }
+
+        // Đồng bộ lại averageRating và reviewCount cho toàn bộ 70 sản phẩm
+        for (Product product : allProducts) {
+            List<Integer> ratings = entityManager.createQuery(
+                            "SELECT pr.rating FROM ProductReview pr WHERE pr.product.id = :pid", Integer.class)
+                    .setParameter("pid", product.getId())
+                    .getResultList();
+            if (ratings.isEmpty()) {
+                product.setAverageRating(null);
+                product.setReviewCount(0);
+            } else {
+                int sum = 0;
+                for (Integer r : ratings) {
+                    sum += r;
+                }
+                BigDecimal avg = BigDecimal.valueOf(sum)
+                        .divide(BigDecimal.valueOf(ratings.size()), 1, java.math.RoundingMode.HALF_UP);
+                product.setAverageRating(avg);
+                product.setReviewCount(ratings.size());
+            }
+            productRepository.save(product);
+        }
     }
 
     private void seedAllReturnRequestHolidays() {
