@@ -330,9 +330,9 @@ public class ProductReviewService {
         List<ProductReview> reviews = (from != null || to != null)
                 ? productReviewRepository.findAllByCreatedAtBetween(from, to)
                 : productReviewRepository.findAll();
-        return reviews.stream()
+        return enrichHandledByNames(reviews.stream()
                 .map(productReviewMapper::toProductReviewResponse)
-                .toList();
+                .toList());
     }
 
     // Thống kê tổng hợp số liệu đánh giá cho Admin trong một khoảng thời gian
@@ -737,18 +737,21 @@ public class ProductReviewService {
     public ProductReviewResponse getAdminReviewDetail(Long id) {
         ProductReview review = productReviewRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.REVIEW_DELETED));
-        return productReviewMapper.toProductReviewResponse(review);
+        return enrichHandledByName(productReviewMapper.toProductReviewResponse(review));
     }
 
     /**
      * =====================================================================================
-     * BƯỚC 2B: ADMIN VÀ STAFF XỬ LÝ ĐÁNH GIÁ (HANDLE REVIEW: DISMISS | HIDE | DELETE)
+     * BƯỚC 2B: ADMIN VÀ STAFF XỬ LÝ ĐÁNH GIÁ (HANDLE REVIEW: DISMISS | HIDE | UNHIDE | DELETE)
      * =====================================================================================
      * - DISMISS (bỏ qua): đặt reportCount = 0, xóa reportReason, reportNote, reportedAt.
      *   Đánh giá giữ nguyên, không cần tính lại điểm.
      * - HIDE (ẩn): bắt buộc có note, đặt isHidden = true, ghi handledBy và handleNote.
-     * - DELETE (xóa): bắt buộc có note, gọi hàm xóa mềm hiện có (đặt deleted_at), ghi handledBy và handleNote.
-     * - Sau HIDE và DELETE: tính lại điểm trung bình và số lượng đánh giá của sản phẩm,
+     * - UNHIDE (khôi phục / bỏ ẩn): đặt isHidden = false, đặt reportCount = 0, xóa reportReason,
+     *   reportNote, reportedAt, ghi lại handledBy và handleNote (mặc định "Khôi phục: nội dung hợp lệ"
+     *   nếu không truyền note), sau đó tính lại điểm trung bình và số lượng đánh giá của sản phẩm.
+     * - DELETE (xóa hẳn): bắt buộc có note, gọi hàm xóa mềm hiện có (đặt deleted_at), ghi handledBy và handleNote.
+     * - Sau HIDE, UNHIDE và DELETE: tính lại điểm trung bình và số lượng đánh giá của sản phẩm,
      *   rồi đánh dấu đã đọc các thông báo có reviewId này để admin khác không xử lý trùng.
      */
     @Transactional
@@ -783,7 +786,7 @@ public class ProductReviewService {
             review.setReportedAt(null);
             ProductReview saved = productReviewRepository.save(review);
             markReviewReportNotificationsAsRead(id);
-            return productReviewMapper.toProductReviewResponse(saved);
+            return enrichHandledByName(productReviewMapper.toProductReviewResponse(saved));
         }
 
         User currentUser = resolveCurrentUserOrNull();
@@ -800,7 +803,26 @@ public class ProductReviewService {
             log.info("Admin/Staff (userId={}) đã ẩn đánh giá #{}: {}", handlerId, id, trimmedNote);
             refreshProductRatingStats(productIdOf(saved));
             markReviewReportNotificationsAsRead(id);
-            return productReviewMapper.toProductReviewResponse(saved);
+            return enrichHandledByName(productReviewMapper.toProductReviewResponse(saved));
+        }
+
+        if (action == ReviewHandleAction.UNHIDE) {
+            if (!review.isHidden()) {
+                throw new AppException(ErrorCode.REVIEW_ALREADY_HANDLED);
+            }
+            String restoreNote = trimmedNote != null ? trimmedNote : "Khôi phục: nội dung hợp lệ";
+            review.setHidden(false);
+            review.setReportCount(0);
+            review.setReportReason(null);
+            review.setReportNote(null);
+            review.setReportedAt(null);
+            review.setHandledBy(handlerId);
+            review.setHandleNote(restoreNote);
+            ProductReview saved = productReviewRepository.save(review);
+            log.info("Admin/Staff (userId={}) đã bỏ ẩn (khôi phục) đánh giá #{}: {}", handlerId, id, restoreNote);
+            refreshProductRatingStats(productIdOf(saved));
+            markReviewReportNotificationsAsRead(id);
+            return enrichHandledByName(productReviewMapper.toProductReviewResponse(saved));
         }
 
         // action == ReviewHandleAction.DELETE
@@ -808,13 +830,60 @@ public class ProductReviewService {
         review.setHandledBy(handlerId);
         review.setHandleNote(trimmedNote);
         ProductReview ResponseBeforeDelete = productReviewRepository.saveAndFlush(review);
-        ProductReviewResponse responseDto = productReviewMapper.toProductReviewResponse(ResponseBeforeDelete);
+        ProductReviewResponse responseDto = enrichHandledByName(productReviewMapper.toProductReviewResponse(ResponseBeforeDelete));
         productReviewRepository.delete(ResponseBeforeDelete);
         productReviewRepository.flush();
         log.info("Admin/Staff (userId={}) đã xóa mềm đánh giá #{}: {}", handlerId, id, trimmedNote);
         refreshProductRatingStats(productId);
         markReviewReportNotificationsAsRead(id);
         return responseDto;
+    }
+
+    private ProductReviewResponse enrichHandledByName(ProductReviewResponse dto) {
+        if (dto == null || dto.getHandledBy() == null) {
+            return dto;
+        }
+        if (userRepository != null) {
+            userRepository.findById(dto.getHandledBy()).ifPresent(u -> {
+                String name = (u.getFullname() != null && !u.getFullname().isBlank())
+                        ? u.getFullname().trim() + " (@" + u.getUsername() + ")"
+                        : u.getUsername();
+                dto.setHandledByName(name);
+            });
+        }
+        if (dto.getHandledByName() == null) {
+            dto.setHandledByName("Quản trị viên #" + dto.getHandledBy());
+        }
+        return dto;
+    }
+
+    private List<ProductReviewResponse> enrichHandledByNames(List<ProductReviewResponse> list) {
+        if (list == null || list.isEmpty()) {
+            return list;
+        }
+        List<Long> handlerIds = list.stream()
+                .map(ProductReviewResponse::getHandledBy)
+                .filter(id -> id != null)
+                .distinct()
+                .toList();
+        if (handlerIds.isEmpty()) {
+            return list;
+        }
+        Map<Long, String> nameById = new HashMap<>();
+        if (userRepository != null) {
+            for (User u : userRepository.findAllById(handlerIds)) {
+                String name = (u.getFullname() != null && !u.getFullname().isBlank())
+                        ? u.getFullname().trim() + " (@" + u.getUsername() + ")"
+                        : u.getUsername();
+                nameById.put(u.getId(), name);
+            }
+        }
+        for (ProductReviewResponse dto : list) {
+            if (dto.getHandledBy() != null) {
+                dto.setHandledByName(nameById.getOrDefault(dto.getHandledBy(), "Quản trị viên #" + dto.getHandledBy()));
+            }
+        }
+        return list;
     }
 
     private void markReviewReportNotificationsAsRead(Long reviewId) {

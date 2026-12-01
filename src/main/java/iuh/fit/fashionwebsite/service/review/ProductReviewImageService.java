@@ -1,7 +1,7 @@
 package iuh.fit.fashionwebsite.service.review;
 
-import iuh.fit.fashionwebsite.dto.request.ProductReviewImageCreationRequest;
-import iuh.fit.fashionwebsite.dto.request.ProductReviewImageUpdateRequest;
+import iuh.fit.fashionwebsite.dto.request.review.ProductReviewImageCreationRequest;
+import iuh.fit.fashionwebsite.dto.request.review.ProductReviewImageUpdateRequest;
 import iuh.fit.fashionwebsite.dto.response.review.ProductReviewImageResponse;
 import iuh.fit.fashionwebsite.entity.ProductReview;
 import iuh.fit.fashionwebsite.entity.ProductReviewImage;

@@ -1,4 +1,4 @@
-package iuh.fit.fashionwebsite.dto.request.specialoffer;
+package iuh.fit.fashionwebsite.dto.request;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
