@@ -31,6 +31,7 @@ public class ProductReviewResponse {
     private LocalDateTime reportedAt;
     private boolean hidden;
     private Long handledBy;
+    private String handledByName;
     private String handleNote;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

@@ -500,6 +500,44 @@ class ProductReviewServiceIntegrationTest {
         assertEquals(1L, service.getSummary(product.getId()).totalReviews());
         assertEquals(2, service.getAll().size());
 
+        // Admin UNHIDE (bỏ ẩn / khôi phục) -> hidden = false, reportCount = 0, điểm TB quay lại 3.0 (count = 2)
+        ProductReviewResponse unhidden = service.handleReview(r1.getId(), HandleReviewRequest.builder()
+                .action(ReviewHandleAction.UNHIDE)
+                .note("Khôi phục: nội dung hợp lệ")
+                .build());
+        assertFalse(unhidden.isHidden());
+        assertEquals(0, unhidden.getReportCount());
+        assertNull(unhidden.getReportReason());
+        assertNull(unhidden.getReportNote());
+        assertNull(unhidden.getReportedAt());
+        assertEquals(admin.getId(), unhidden.getHandledBy());
+        assertEquals("Khôi phục: nội dung hợp lệ", unhidden.getHandleNote());
+        assertEquals(new BigDecimal("3.0"), storedAverage());
+        assertEquals(2, storedCount());
+
+        // Bấm UNHIDE lần nữa khi đánh giá không còn ẩn -> lỗi REVIEW_ALREADY_HANDLED
+        AppException unhideAgain = assertThrows(AppException.class, () ->
+                service.handleReview(r1.getId(), HandleReviewRequest.builder()
+                        .action(ReviewHandleAction.UNHIDE)
+                        .build()));
+        assertEquals(ErrorCode.REVIEW_ALREADY_HANDLED, unhideAgain.getErrorCode());
+
+        // Ẩn lại r1 rồi chuyển từ trạng thái ẩn sang xóa hẳn (DELETE)
+        service.handleReview(r1.getId(), HandleReviewRequest.builder()
+                .action(ReviewHandleAction.HIDE)
+                .note("Ẩn lại để kiểm tra kỹ")
+                .build());
+        assertEquals(new BigDecimal("5.0"), storedAverage());
+        assertEquals(1, storedCount());
+
+        service.handleReview(r1.getId(), HandleReviewRequest.builder()
+                .action(ReviewHandleAction.DELETE)
+                .note("Xóa hẳn đánh giá đã ẩn")
+                .build());
+        assertEquals(new BigDecimal("5.0"), storedAverage());
+        assertEquals(1, storedCount());
+        assertEquals(1, service.getAll().size());
+
         // Admin DELETE đánh giá còn lại (r5) -> xóa mềm, chi tiết admin báo REVIEW_DELETED ("Đánh giá này đã bị xóa")
         service.handleReview(r5.getId(), HandleReviewRequest.builder()
                 .action(ReviewHandleAction.DELETE)
