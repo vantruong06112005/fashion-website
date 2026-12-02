@@ -22,21 +22,24 @@ public interface BaseErrorCode {
 
 Định nghĩa "hợp đồng": bất kỳ enum nào đại diện cho lỗi đều phải cung cấp được `message` và `statusCode`. Nhờ đây mà `AppException` và `GlobalExceptionHandler` không phụ thuộc trực tiếp vào enum `ErrorCode`, mà chỉ phụ thuộc vào interface này — sau này có thể thêm enum lỗi khác (ví dụ tách riêng cho từng module) mà không phải sửa code xử lý chung.
 
-### 2.2. `ErrorCode` (enum)
+### 2.2. `ErrorCode` (enum) & `ReturnRequestErrorCode` (enum)
 
 ```java
 public enum ErrorCode implements BaseErrorCode {
-    USER_NOT_FOUND("error.user_not_found", HttpStatus.NOT_FOUND),
-    BAD_REQUEST("error.bad_request", HttpStatus.BAD_REQUEST);
+    PRODUCT_NOT_FOUND(404, "error.product_not_found", HttpStatus.NOT_FOUND),
+    UNAUTHENTICATED(401, "Tài khoản hoặc mật khẩu không chính xác", HttpStatus.UNAUTHORIZED),
     ...
 }
 ```
 
-Đây là nơi **khai báo tất cả các mã lỗi** của hệ thống. Mỗi hằng số gồm:
-- `message`: key hoặc nội dung mô tả lỗi (hiện đang để dạng key như `error.user_not_found`, có thể dùng để tích hợp i18n sau này).
-- `statusCode`: HTTP status tương ứng sẽ trả về cho client.
+Đây là nơi **khai báo tập trung các mã lỗi** của hệ thống. Mỗi hằng số gồm:
+- `code`: mã số nguyên đại diện cho lỗi (ví dụ `400`, `401`, `404`, `409`).
+- `message`: nội dung mô tả lỗi (tiếng Việt rõ ràng hoặc key i18n như `error.product_not_found`).
+- `statusCode`: HTTP status tương ứng (`HttpStatus`) sẽ trả về cho client.
 
-> **Quy ước:** Khi cần một loại lỗi mới, **thêm một dòng vào enum `ErrorCode`**, không tạo class Exception mới trừ khi lỗi đó cần logic xử lý đặc biệt (xem mục 2.4).
+Ngoài `ErrorCode` dùng chung, module Trả hàng & Hoàn tiền còn định nghĩa thêm `ReturnRequestErrorCode` cũng implements `BaseErrorCode` để tách biệt mã lỗi nghiệp vụ mà vẫn dùng chung được `AppException` và `GlobalExceptionHandler`.
+
+> **Quy ước:** Khi cần một loại lỗi mới, **thêm một dòng vào enum `ErrorCode`** (hoặc enum của module tương ứng), không tạo class Exception mới trừ khi lỗi đó cần dùng lại ở nhiều nơi (xem mục 2.4).
 
 ### 2.3. `AppException` (class cha cho mọi exception nghiệp vụ)
 
@@ -80,17 +83,23 @@ public class UserNotFoundException extends AppException {
   
   Nếu chỉ throw 1-2 lần, dùng thẳng `new AppException(ErrorCode.XXX)` là đủ, không cần tạo class mới.
 
-### 2.5. `GlobalExceptionHandler`
+### 2.5. `GlobalExceptionHandler` & `ReturnRequestExceptionHandler`
 
-```java
-public class GlobalExceptionHandler {
-}
-```
+`GlobalExceptionHandler` (`@RestControllerAdvice`) đã được triển khai hoàn chỉnh để bắt tập trung mọi ngoại lệ phát sinh từ các Controller/Service/Repository và chuẩn hóa về `ResponseEntity<ApiResponse<Void>>`:
 
-⚠️ **Hiện đang để trống — chưa implement.** Đây là phần cần hoàn thiện tiếp theo. Dự kiến sẽ:
-- Gắn `@RestControllerAdvice`.
-- Dùng `@ExceptionHandler(AppException.class)` để bắt tất cả exception loại này, lấy `errorCode.getStatusCode()` và `errorCode.getMessage()` để build `ApiResponse` trả về client.
-- Có thể thêm handler riêng cho `MethodArgumentNotValidException` (lỗi validate DTO), `Exception.class` (lỗi không lường trước) để tránh lộ stack trace ra ngoài.
+| Ngoại lệ được bắt | HTTP Status | Cách xử lý |
+| :--- | :---: | :--- |
+| `AppException` | Theo `ErrorCode` | Lấy `errorCode.getStatusCode()` và `errorCode.getMessage()` trả về Client. |
+| `AccessDeniedException` | `403 Forbidden` | Bắt lỗi thiếu quyền từ `@PreAuthorize` trả về `"Access denied"`. |
+| `MethodArgumentNotValidException` | `400 Bad Request` | Lấy lỗi field đầu tiên từ `@Valid` trên `@RequestBody` (`field: message`). |
+| `ConstraintViolationException` | `400 Bad Request` | Bắt lỗi `@Validated` trên `@RequestParam` / `@PathVariable`. |
+| `HttpMessageNotReadableException` | `400 Bad Request` | Bắt lỗi JSON sai cú pháp hoặc truyền sai giá trị Enum. |
+| `MethodArgumentTypeMismatchException` | `400 Bad Request` | Bắt lỗi sai kiểu dữ liệu tham số URL (`"Invalid parameter: ..."`). |
+| `MultipartException` | `400 Bad Request` | Bắt lỗi upload file / thiếu part hoặc vượt kích thước. |
+| `HttpRequestMethodNotSupportedException` | `405 Method Not Allowed` | Khi client gọi sai HTTP method (GET/POST/PUT/DELETE). |
+| `Exception` (Fallback) | `500 Internal Server Error` | Bắt mọi lỗi hệ thống chưa lường trước và in log debug trên server. |
+
+Ngoài ra, module Đổi trả hàng có thêm `ReturnRequestExceptionHandler` (`@RestControllerAdvice(assignableTypes = ...)` với `@Order(Ordered.HIGHEST_PRECEDENCE)`) để tùy biến thông báo lỗi tiếng Việt thân thiện riêng cho 3 Controller của module trả hàng mà không làm thay đổi handler dùng chung.
 
 ## 3. Cách sử dụng khi code
 
@@ -133,12 +142,12 @@ RuntimeException
         │
 UserNotFoundException (gắn sẵn ErrorCode.USER_NOT_FOUND)
 
-GlobalExceptionHandler  --(sẽ bắt)-->  AppException  --> trả về ApiResponse cho client
+GlobalExceptionHandler  --(bắt)-->  AppException / Spring Exceptions  --> trả về ApiResponse<Void> cho client
 ```
 
-## 5. Việc cần làm tiếp theo (TODO)
+## 5. Trạng thái hoàn thiện
 
-- [ ] Implement `GlobalExceptionHandler` với `@RestControllerAdvice` + `@ExceptionHandler`.
-- [ ] Chuẩn hóa response lỗi trả về theo `ApiResponse` (đã có sẵn trong `dto.response`).
-- [ ] Cân nhắc tích hợp i18n cho `message` (hiện đang là key dạng `error.user_not_found`).
-- [ ] Bổ sung thêm các `ErrorCode` khi phát sinh lỗi nghiệp vụ mới, tránh trùng lặp mã lỗi.
+- [x] Đã implement `GlobalExceptionHandler` với `@RestControllerAdvice` + 9 `@ExceptionHandler`.
+- [x] Đã chuẩn hóa response lỗi trả về theo `ApiResponse<Void>` (`code`, `message`).
+- [x] Đã tách `BaseErrorCode` để hỗ trợ nhiều enum lỗi theo module (`ErrorCode`, `ReturnRequestErrorCode`).
+- [x] Đã có `ReturnRequestExceptionHandler` ưu tiên cao cho nghiệp vụ đổi trả hàng.

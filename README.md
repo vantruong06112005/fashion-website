@@ -153,6 +153,6 @@ macOS/Linux:
 - [Cấu hình bảo mật và JWT](docs/security/SECURITY.md)
 - [Đăng nhập Google](docs/security/GOOGLE_LOGIN.md)
 - [Tích hợp Cloudinary](docs/CLOUDINARY.md)
-- [Cài đặt Redis](docs/REDIS_SETUP_GUIDE.md)
+- [Cài đặt Redis](docs/common/REDIS_SETUP_GUIDE.md)
 - [Hành vi người dùng, Feature Store và Spring AI](docs/USER_BEHAVIOR_FEATURE_STORE.md)
 - [Cấu hình VNPay và GHN](docs/VNPAY_GHN_SETUP.md)
