@@ -13,7 +13,25 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 /**
- * Tư vấn sản phẩm bằng Spring AI kết hợp hồ sơ sở thích người dùng (Feature Store).
+ * =========================================================================================
+ * SERVICE: TƯ VẤN SẢN PHẨM THÔNG MINH BẰNG AI (AI FASHION STYLIST / ADVISOR)
+ * =========================================================================================
+ * 
+ * 1. MỤC ĐÍCH NGHIỆP VỤ:
+ *    - Đóng vai trò là Stylist thời trang ảo hỗ trợ khách hàng tìm kiếm, phối đồ và chọn sản phẩm phù hợp.
+ *    - Áp dụng kiến trúc RAG (Retrieval-Augmented Generation) mức ứng dụng: Kết hợp Large Language Model (Google Gemini
+ *      qua Spring AI) với dữ liệu thực tế từ hệ thống (Feature Store hồ sơ khách hàng + Danh mục sản phẩm Catalog Cache).
+ *
+ * 2. CÁC THÀNH PHẦN KIẾN TRÚC TÍCH HỢP:
+ *    - ChatClient (Spring AI): Cầu nối gọi API sang Google Gemini.
+ *    - UserUnderstandingService: Cung cấp Persona Context (hồ sơ sở thích, gu thời trang, tầm giá, lịch sử xem của user).
+ *    - ProductCatalogCache: Bộ nhớ đệm danh mục sản phẩm đang mở bán, đảm bảo AI chỉ gợi ý hàng có thật trong kho.
+ *    - Cơ chế Tagging [[ID:...]] & Post-processing: AI gắn ID sản phẩm để hệ thống tự động bóc tách thành UI Product Card.
+ *
+ * 3. BẢO VỆ & KIỂM SOÁT LỖI (FAULT TOLERANCE):
+ *    - Bắt lỗi HTTP 429 (Resource Exhausted / Quota Exceeded) để chuyển thành mã lỗi thân thiện AI_QUOTA_EXCEEDED.
+ *    - Lọc sạch các mã kỹ thuật trước khi trả về cho giao diện người dùng.
+ * =========================================================================================
  */
 @Service
 @RequiredArgsConstructor
@@ -24,57 +42,94 @@ public class AiAdvisorService {
     private final UserUnderstandingService userUnderstandingService;
     private final ProductCatalogCache productCatalogCache;
 
-    // Giữ overload cũ để tương thích
+    /**
+     * Overload tư vấn cơ bản (chỉ truyền câu hỏi, không truyền userId).
+     * Phục vụ tương thích ngược cho khách vãng lai (Anonymous / Guest).
+     */
     public String advise(String question) {
         return advise(question, null);
     }
 
-    // Hàm gọi đồng bộ truyền thống có nạp ngữ cảnh sở thích khách hàng
+    /**
+     * Tư vấn dạng đồng bộ truyền thống có nạp ngữ cảnh sở thích của khách hàng đang đăng nhập.
+     * Trả về chuỗi văn bản thuần túy đã được làm sạch.
+     */
     public String advise(String question, Long userId) {
         return adviseWithProducts(question, userId).getAnswer();
     }
 
     /**
-     * Gửi câu hỏi tư vấn tới Gemini kèm Persona khách hàng và Catalog sản phẩm hiện tại.
-     * Sau khi nhận phản hồi từ Gemini:
-     * 1. Trích xuất danh sách sản phẩm được AI nhắc tới thông qua {@link ProductCatalogCache#extractMentionedProducts(String)}.
-     * 2. Xóa các thẻ đánh dấu kỹ thuật `[[ID:...]]` khỏi câu trả lời thông qua {@link ProductCatalogCache#cleanAnswerText(String)}.
-     * 3. Trả về {@link AiAdviseResponse} chứa cả lời tư vấn sạch và danh sách thẻ sản phẩm gợi ý.
+     * =====================================================================================
+     * HÀM XỬ LÝ CHÍNH: TƯ VẤN KÈM GỢI Ý THẺ SẢN PHẨM TƯƠNG TÁC (INTERACTIVE PRODUCT CARDS)
+     * =====================================================================================
+     * 
+     * LUỒNG XỬ LÝ (PROCESS FLOW):
+     * Bước 1: Chuẩn bị System Prompt động (Dynamic System Prompt) tích hợp Persona của khách hàng và Catalog sản phẩm.
+     * Bước 2: Tách biệt rõ ràng: System Prompt (Chỉ dẫn phong cách, dữ liệu catalog) và User Prompt (Câu hỏi của khách).
+     * Bước 3: Gửi request tới Google Gemini LLM thông qua Spring AI ChatClient.
+     * Bước 4: Kiểm tra kết quả trả về: Nếu rỗng/trắng -> Báo lỗi AI_UNAVAILABLE.
+     * Bước 5: Bóc tách sản phẩm (Entity Extraction): Dùng Regex quét các thẻ `[[ID:x]]` để tra cứu thông tin chi tiết
+     *         (ảnh đại diện, tên, giá bán, biến thể còn hàng) từ ProductCatalogCache.
+     * Bước 6: Làm sạch văn bản (Text Cleansing): Loại bỏ các thẻ kỹ thuật `[[ID:...]]` khỏi câu trả lời của AI để
+     *         trả về một đoạn văn tư vấn tự nhiên, mượt mà.
+     * Bước 7: Đóng gói vào DTO AiAdviseResponse (chứa lời văn sạch + danh sách thẻ sản phẩm gợi ý).
+     *
+     * RÀNG BUỘC (CONSTRAINTS):
+     * - Câu hỏi không được rỗng (được trim() trước khi gửi).
+     * - AI bị ràng buộc tuyệt đối (Grounding Rule): Không được bịa đặt giá, tên sản phẩm hoặc thuộc tính không có trong Catalog.
      */
     public AiAdviseResponse adviseWithProducts(String question, Long userId) {
         String rawAnswer;
         try {
             log.info("Đang gửi câu hỏi tới Gemini (Sync) - userId: {}, question: {}", userId, question);
+            // Bước 1 & 2: Xây dựng System Prompt kèm ngữ cảnh
             String systemPrompt = buildSystemPrompt(userId);
 
-            // Tách chỉ dẫn và hồ sơ khách hàng khỏi câu hỏi để Gemini dùng đúng vai trò ngữ cảnh.
+            // Gửi request tới LLM
             rawAnswer = chatClient.prompt()
                     .system(systemPrompt)
                     .user(question.trim())
                     .call()
                     .content();
         } catch (RuntimeException e) {
+            // Xử lý lỗi kết nối hoặc vượt hạn ngạch API
             throw translate(e);
         }
 
+        // Bước 4: Kiểm tra tính hợp lệ của câu trả lời
         if (rawAnswer == null || rawAnswer.isBlank()) {
             log.warn("Gemini trả về nội dung rỗng");
             throw new AppException(ErrorCode.AI_UNAVAILABLE);
         }
 
-        // Trích xuất thẻ sản phẩm (hình ảnh, giá, màu/size) từ câu trả lời thô của AI
+        // Bước 5: Trích xuất danh sách thẻ sản phẩm thực tế từ câu trả lời thô
         List<AiSuggestedProductResponse> suggestedProducts =
                 productCatalogCache.extractMentionedProducts(rawAnswer);
-        // Làm sạch thẻ [[ID:x]] để người dùng chỉ nhìn thấy nội dung tư vấn tự nhiên
+
+        // Bước 6: Làm sạch thẻ kỹ thuật [[ID:x]] trong câu chữ
         String cleanedAnswer = productCatalogCache.cleanAnswerText(rawAnswer);
 
+        // Bước 7: Trả về kết quả hoàn chỉnh
         return AiAdviseResponse.builder()
                 .answer(cleanedAnswer)
                 .suggestedProducts(suggestedProducts)
                 .build();
     }
 
-    // Xây dựng prompt gửi cho AI dựa vào Persona người dùng
+    /**
+     * =====================================================================================
+     * THIẾT KẾ PROMPT KỸ THUẬT (PROMPT ENGINEERING & CONTEXT INJECTION)
+     * =====================================================================================
+     * 
+     * RÀNG BUỘC CHO AI MODEL:
+     * - Role: Stylist thời trang cá nhân của Fashion Website.
+     * - Tone: Tinh tế, lịch sự, súc tích, xưng hô "tôi" và "bạn".
+     * - Strict Grounding (Chống ảo giác / Anti-hallucination): Chỉ tư vấn sản phẩm đang có trong CATALOG.
+     *   Nếu không có món phù hợp, phải thẳng thắn thông báo thay vì tự bịa.
+     * - Tagging Syntax: Bắt buộc gắn thẻ `[[ID:mã_sản_phẩm]]` sau tên sản phẩm để Client bắt được ID.
+     * - Feature Store Context: Nếu khách hàng đã đăng nhập (userId != null), nạp thêm Persona Context
+     *   (ví dụ: thích phong cách tối giản, ngân sách dưới 500k, hay mua size L) giúp cá nhân hóa câu trả lời.
+     */
     private String buildSystemPrompt(Long userId) {
         StringBuilder systemPrompt = new StringBuilder("""
                 Bạn là Stylist thời trang cá nhân của Fashion Website.
@@ -86,8 +141,8 @@ public class AiAdvisorService {
                 Xưng hô là tôi và bạn.
                 """);
 
+        // Bổ sung hồ sơ sở thích cá nhân hóa (Personalization)
         if (userId != null) {
-            // Tự tạo Persona mặc định nếu người dùng chưa có lịch sử hoặc hồ sơ.
             String personaContext = userUnderstandingService.getPersonaContext(userId);
             if (personaContext != null && !personaContext.isBlank()) {
                 systemPrompt.append("\n\nHồ sơ sở thích của khách hàng:\n")
@@ -95,12 +150,16 @@ public class AiAdvisorService {
             }
         }
 
+        // Bổ sung dữ liệu danh mục sản phẩm thực tế được lấy từ Cache
         systemPrompt.append("\n\nCATALOG SẢN PHẨM HIỆN TẠI WEB ĐANG BÁN:\n")
                 .append(productCatalogCache.getCatalog());
         return systemPrompt.toString().trim();
     }
 
-    // Ghi log chi tiết ở server, chỉ trả thông báo thân thiện cho client
+    /**
+     * Dịch lỗi từ tầng Spring AI / Google GenAI SDK sang ngoại lệ nghiệp vụ hệ thống.
+     * Phân biệt rõ lỗi do Hết hạn mức (HTTP 429 Quota Exceeded) với lỗi máy chủ (AI Unavailable).
+     */
     private AppException translate(RuntimeException e) {
         if (isQuotaExceeded(e)) {
             log.warn("Lỗi cụ thể:", e);
@@ -111,6 +170,9 @@ public class AiAdvisorService {
         return new AppException(ErrorCode.AI_UNAVAILABLE);
     }
 
+    /**
+     * Quét sâu (đệ quy) chuỗi ngoại lệ để phát hiện lỗi mã HTTP 429 hoặc RESOURCE_EXHAUSTED.
+     */
     private boolean isQuotaExceeded(Throwable error) {
         Throwable current = error;
         for (int depth = 0; current != null && depth < 10; depth++) {

@@ -114,17 +114,21 @@ public class SpecialOfferService {
     public SpecialOfferResponse findById(Long id) {
         SpecialOffer offer = specialOfferRepository.findById(id)
                 .orElseThrow(SpecialOfferNotFoundException::new);
+        // Kiểm tra nếu là CUSTOMER thì không cho xem ưu đãi đang bị tắt
         if (isCustomerOnly() && !Boolean.TRUE.equals(offer.getIsActive())) {
             throw new SpecialOfferNotFoundException();
         }
         return specialOfferMapper.toSpecialOfferResponse(offer);
     }
 
+    // Kiểm tra người dùng hiện tại có phải chỉ mang quyền CUSTOMER (không phải ADMIN/STAFF) hay không
     private boolean isCustomerOnly() {
         var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        // Kiểm tra chưa đăng nhập hoặc không có quyền nào trong SecurityContext
         if (auth == null || auth.getAuthorities() == null || auth.getAuthorities().isEmpty()) {
             return false;
         }
+        // Kiểm tra user hiện tại không phải ADMIN và cũng không phải STAFF
         return auth.getAuthorities().stream()
                 .noneMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_STAFF".equals(a.getAuthority()));
     }
@@ -133,14 +137,17 @@ public class SpecialOfferService {
     @Transactional
     public SpecialOfferResponse create(SpecialOfferCreationRequest request) {
         SpecialOffer specialOffer = specialOfferMapper.toSpecialOffer(request);
+        // Chuẩn hóa offerType về chữ in hoa (PRODUCT / ORDER) nếu có truyền
         if (specialOffer.getOfferType() != null) {
             specialOffer.setOfferType(specialOffer.getOfferType().trim().toUpperCase(Locale.ROOT));
         }
         normalizeAndValidateOffer(specialOffer);
         SpecialOffer saved = specialOfferRepository.save(specialOffer);
 
+        // Kiểm tra ưu tiên gán theo danh sách target (productId + variantId) nếu có
         if (request.getProductTargets() != null && !request.getProductTargets().isEmpty()) {
             syncOfferTargetsInternal(saved, request.getProductTargets());
+        // Ngược lại, kiểm tra nếu chỉ truyền danh sách productIds thì gán cho toàn bộ sản phẩm
         } else if (request.getProductIds() != null && !request.getProductIds().isEmpty()) {
             List<OfferProductTarget> targets = request.getProductIds().stream()
                     .filter(pid -> pid != null && pid > 0)
@@ -283,19 +290,24 @@ public class SpecialOfferService {
         specialOfferRepository.save(offer);
     }
 
+    // Kiểm tra và chuẩn hóa dữ liệu ưu đãi (ngày hiệu lực, % giảm hoặc số tiền giảm) trước khi lưu
     private void normalizeAndValidateOffer(SpecialOffer offer) {
+        // Kiểm tra ngày bắt đầu không được lớn hơn ngày kết thúc
         if (offer.getStartDate() != null && offer.getEndDate() != null
                 && offer.getStartDate().isAfter(offer.getEndDate())) {
             throw new AppException("Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc");
         }
         boolean hasPercent = offer.getDiscountPercent() != null && offer.getDiscountPercent() > 0;
         boolean hasAmount = offer.getDiscountAmount() != null && offer.getDiscountAmount().compareTo(BigDecimal.ZERO) > 0;
+        // Kiểm tra bắt buộc phải có ít nhất 1 hình thức giảm (% hoặc số tiền)
         if (!hasPercent && !hasAmount) {
             throw new AppException("Phải nhập phần trăm giảm giá (1-100%) hoặc số tiền giảm giá (> 0)");
         }
+        // Kiểm tra phần trăm giảm giá không vượt quá 100%
         if (hasPercent && offer.getDiscountPercent() > 100) {
             throw new AppException("Phần trăm giảm giá không được vượt quá 100%");
         }
+        // Nếu chọn giảm theo % thì xóa discountAmount để tránh trùng lặp 2 loại giảm
         if (hasPercent) {
             offer.setDiscountAmount(null);
         } else {
@@ -303,10 +315,12 @@ public class SpecialOfferService {
         }
     }
 
+    // Tạo khóa định danh duy nhất cho cặp (productId, variantId) để khử trùng lặp
     private String targetKey(Long productId, Long variantId) {
         return productId + ":" + (variantId == null ? "ALL" : variantId);
     }
 
+    // Đồng bộ danh sách sản phẩm/biến thể thuộc ưu đãi: xóa mềm mục bị bỏ, khôi phục hoặc tạo mới mục được thêm
     private void syncOfferTargetsInternal(SpecialOffer offer, List<OfferProductTarget> rawTargets) {
         if (specialOfferProductRepository == null || productRepository == null) {
             return;
@@ -332,6 +346,7 @@ public class SpecialOfferService {
             Long pid = sop.getProduct() != null ? sop.getProduct().getId() : null;
             Long vid = sop.getProductVariant() != null ? sop.getProductVariant().getId() : null;
             String key = pid != null ? targetKey(pid, vid) : "";
+            // Kiểm tra sản phẩm/biến thể cũ không còn nằm trong danh sách mới thì xóa mềm
             if (pid == null || !targetMap.containsKey(key)) {
                 sop.setDeletedAt(now);
                 specialOfferProductRepository.save(sop);
@@ -342,6 +357,7 @@ public class SpecialOfferService {
         }
 
         for (Map.Entry<String, OfferProductTarget> entry : targetMap.entrySet()) {
+            // Kiểm tra chỉ xử lý những target mới chưa có trong danh sách đang giữ lại
             if (!keptMap.containsKey(entry.getKey())) {
                 OfferProductTarget target = entry.getValue();
                 Long pid = target.getProductId();
@@ -350,13 +366,16 @@ public class SpecialOfferService {
                 Product product = productRepository.findById(pid)
                         .orElseThrow(OfferProductNotFoundException::new);
                 ProductVariant variant = null;
+                // Kiểm tra nếu có variantId thì tìm ProductVariant tương ứng
                 if (vid != null && productVariantRepository != null) {
                     variant = productVariantRepository.findById(vid)
                             .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_VARIANT_NOT_FOUND));
                 }
 
+                // Kiểm tra nhánh 1: áp dụng cho cả sản phẩm (không chọn biến thể cụ thể)
                 if (vid == null) {
                     int restored = specialOfferProductRepository.restoreIfSoftDeleted(offer.getId(), pid);
+                    // Kiểm tra nếu trước đó đã từng xóa mềm thì khôi phục lại, ngược lại tạo mới
                     if (restored > 0) {
                         specialOfferProductRepository
                                 .findFirstBySpecialOfferIdAndProductIdAndProductVariantIsNull(offer.getId(), pid)
@@ -369,8 +388,10 @@ public class SpecialOfferService {
                                 .build();
                         activeRemaining.add(specialOfferProductRepository.save(created));
                     }
+                // Nhánh 2: áp dụng cho 1 biến thể (màu/size) cụ thể
                 } else {
                     int restored = specialOfferProductRepository.restoreVariantIfSoftDeleted(offer.getId(), pid, vid);
+                    // Kiểm tra nếu biến thể này từng bị xóa mềm thì khôi phục lại, ngược lại tạo mới
                     if (restored > 0) {
                         specialOfferProductRepository
                                 .findFirstBySpecialOfferIdAndProductIdAndProductVariantId(offer.getId(), pid, vid)
@@ -389,6 +410,7 @@ public class SpecialOfferService {
         offer.setProducts(activeRemaining);
     }
 
+    // Xây dựng điều kiện lọc động (JPA Specification) cho tìm kiếm và phân trang ưu đãi
     private Specification<SpecialOffer> buildSpecification(String keyword,
                                                            String offerType,
                                                            String status,
@@ -400,6 +422,7 @@ public class SpecialOfferService {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
+            // Kiểm tra nếu có từ khóa thì tìm theo tiêu đề hoặc theo ID (nếu từ khóa là số)
             if (keyword != null && !keyword.isBlank()) {
                 String kw = keyword.trim().toLowerCase(Locale.ROOT)
                         .replace("\\", "\\\\")
@@ -414,14 +437,17 @@ public class SpecialOfferService {
                 }
             }
 
+            // Kiểm tra lọc theo loại ưu đãi (PRODUCT / ORDER)
             if (offerType != null && !offerType.isBlank()) {
                 predicates.add(cb.equal(cb.upper(root.get("offerType")), offerType.trim().toUpperCase(Locale.ROOT)));
             }
 
+            // Kiểm tra lọc theo trạng thái bật/tắt (isActive)
             if (isActive != null) {
                 predicates.add(cb.equal(root.get("isActive"), isActive));
             }
 
+            // Kiểm tra lọc theo trạng thái thời gian (ACTIVE, UPCOMING, EXPIRED, INACTIVE)
             if (status != null && !status.isBlank()) {
                 switch (status.trim().toUpperCase(Locale.ROOT)) {
                     case "ACTIVE" -> {
@@ -439,6 +465,7 @@ public class SpecialOfferService {
                 }
             }
 
+            // Kiểm tra lọc theo kiểu giảm giá (theo % hoặc theo số tiền cố định)
             if (discountType != null && !discountType.isBlank()) {
                 switch (discountType.trim().toUpperCase(Locale.ROOT)) {
                     case "PERCENT", "PERCENTAGE" -> {
@@ -453,10 +480,12 @@ public class SpecialOfferService {
                 }
             }
 
+            // Kiểm tra lọc các ưu đãi có thời gian kết thúc >= fromDate
             if (fromDate != null) {
                 predicates.add(cb.greaterThanOrEqualTo(root.get("endDate"), fromDate));
             }
 
+            // Kiểm tra lọc các ưu đãi có thời gian bắt đầu <= toDate
             if (toDate != null) {
                 predicates.add(cb.lessThanOrEqualTo(root.get("startDate"), toDate));
             }
