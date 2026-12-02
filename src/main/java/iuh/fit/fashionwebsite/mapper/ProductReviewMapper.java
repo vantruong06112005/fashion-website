@@ -34,6 +34,7 @@ public interface ProductReviewMapper {
     @Mapping(target = "orderItemId", source = "orderItem.id")
     @Mapping(target = "variantInfo", source = "orderItem.variantInfo")
     @Mapping(target = "verifiedPurchase", expression = "java(productReview.getOrderItem() != null && productReview.getOrderItem().getId() != null)")
+    @Mapping(target = "handledByName", ignore = true)
     ProductReviewResponse toProductReviewResponse(ProductReview productReview);
 
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
