@@ -56,30 +56,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
-/**
- * =========================================================================================
- * SERVICE: QUẢN LÝ ĐÁNH GIÁ SẢN PHẨM & PHÂN TÍCH INSIGHT BẰNG AI (PRODUCT REVIEW SERVICE)
- * =========================================================================================
- * 
- * 1. MỤC ĐÍCH NGHIỆP VỤ:
- *    - Quản lý toàn bộ vòng đời đánh giá và nhận xét sản phẩm của khách hàng (Reviews, Ratings, Photos).
- *    - Ngăn chặn đánh giá ảo (Anti-spam / Verified Purchase): Chỉ khách hàng đã mua, đã nhận hàng thành công (DELIVERED)
- *      và thanh toán hoàn tất (PAID) mới có quyền gửi đánh giá.
- *    - Giới hạn thời gian (Review Window): Giới hạn đánh giá trong 14 ngày kể từ thời điểm nhận hàng để phản ánh chính xác
- *      chất lượng sản phẩm ban đầu, tránh đánh giá sai lệch sau thời gian dài sử dụng hao mòn.
- *    - Ràng buộc 1-1 cho từng dòng sản phẩm trong đơn (One Review per OrderItem): Tránh việc khách hàng spam nhiều đánh giá cho 1 lần mua.
- *
- * 2. TỐI ƯU HÓA HIỆU NĂNG (PERFORMANCE ARCHITECTURE):
- *    - Phi chuẩn hóa có kiểm soát (Controlled Denormalization): Tự động tính toán và lưu `average_rating` (làm tròn 1 số thập phân)
- *      và `review_count` trực tiếp trên bảng `Product` thông qua hàm `refreshProductRatingStats()`. Giúp các trang xem danh sách
- *      sản phẩm (Home, Catalog, Search) đạt tốc độ tối đa O(1) mà không phải thực hiện aggregation query `AVG()` tốn kém.
- *
- * 3. TÍCH HỢP AI THÔNG MINH (AI REVIEW INTELLIGENCE):
- *    - Phân tích và tóm tắt đánh giá bằng Google Gemini qua Spring AI (`generateAiReviewSummary`).
- *    - Cơ chế dự phòng thông minh (Fault-Tolerant Local Fallback): Tự động tổng hợp báo cáo phân tích theo mẫu nếu LLM
- *      bị quá tải hạn ngạch (Quota 429) hoặc vượt thời gian timeout 18 giây.
- * =========================================================================================
- */
+// Service quản lý đánh giá sản phẩm (xác minh đã mua trong 14 ngày, kiểm duyệt báo cáo, đồng bộ điểm sao và tóm tắt bằng AI)
 @Service
 @Slf4j
 public class ProductReviewService {
@@ -120,51 +97,32 @@ public class ProductReviewService {
         this.userRepository = userRepository;
     }
 
+    // Tiêm NotificationService tùy chọn để gửi thông báo khi có báo cáo đánh giá vi phạm
     @Autowired(required = false)
     public void setNotificationService(NotificationService notificationService) {
         this.notificationService = notificationService;
     }
 
+    // Tiêm ChatClient (Spring AI) tùy chọn để dùng Gemini tóm tắt đánh giá cho Admin
     @Autowired(required = false)
     public void setChatClient(ChatClient chatClient) {
         this.chatClient = chatClient;
     }
 
-    /**
-     * =====================================================================================
-     * CHỨC NĂNG AI: PHÂN TÍCH TỔNG HỢP PHẢN HỒI ĐÁNH GIÁ (AI REVIEW SENTIMENT & SUMMARY)
-     * =====================================================================================
-     * 
-     * MỤC ĐÍCH NGHIỆP VỤ:
-     * - Giúp Ban Quản trị (Admin) nhanh chóng nắm bắt chất lượng sản phẩm và trải nghiệm khách hàng
-     *   qua hàng trăm đánh giá trong kỳ mà không cần đọc thủ công từng nhận xét.
-     * 
-     * LUỒNG XỬ LÝ (PROCESS FLOW):
-     * Bước 1: Kiểm tra tính hợp lệ của Prompt (thống kê sao, tỷ lệ hài lòng, trích dẫn bình luận).
-     * Bước 2: Tra cứu bộ nhớ đệm In-Memory (aiSummaryCache): Trả về ngay nếu báo cáo cho khoảng thời gian này đã được tạo.
-     * Bước 3: Gọi bất đồng bộ (CompletableFuture.supplyAsync) sang Google Gemini qua Spring AI ChatClient.
-     * Bước 4: Thiết lập thời gian chờ tối đa (Timeout) 18 giây:
-     *         - Nếu Gemini hoàn thành trong 18 giây: Trả về kết quả, lưu vào cache.
-     *         - Nếu Gemini bị Timeout hoặc gặp lỗi Quota (HTTP 429) hoặc mạng: Hủy tác vụ (future.cancel)
-     *           và tự động chuyển sang Bước 5.
-     * Bước 5: Kích hoạt cơ chế Fallback nội bộ thông minh (buildLocalAnalyticalSummary): Tự động phân tích
-     *         và dựng báo cáo theo cấu trúc chuẩn (Điểm sáng, Vấn đề phàn nàn, Đề xuất hành động), đảm bảo
-     *         phía Admin luôn nhận được kết quả phân tích mà không bao giờ bị gián đoạn hay treo UI.
-     * 
-     * RÀNG BUỘC (CONSTRAINTS):
-     * - Prompt đầu vào không được để trống.
-     * - Cache kích thước tối đa 100 bản ghi, tự động làm sạch khi đầy để tránh rò rỉ bộ nhớ (Memory Leak).
-     */
+    // Gọi AI (Gemini) phân tích & tóm tắt đánh giá cho Admin; có cache và tự chuyển sang tổng hợp cục bộ nếu lỗi/timeout
     public String generateAiReviewSummary(String prompt) {
+        // Kiểm tra prompt đầu vào không được rỗng
         if (prompt == null || prompt.isBlank()) {
             throw new AppException(ErrorCode.BAD_REQUEST);
         }
         String cleanPrompt = prompt.trim();
         String cached = aiSummaryCache.get(cleanPrompt);
+        // Kiểm tra nếu prompt này đã có trong cache thì trả về ngay để tiết kiệm lượt gọi AI
         if (cached != null) {
             return cached;
         }
 
+        // Kiểm tra nếu có kết nối ChatClient thì gọi bất đồng bộ sang Gemini với timeout 18 giây
         if (chatClient != null) {
             CompletableFuture<String> future = CompletableFuture.supplyAsync(() ->
                     chatClient.prompt()
@@ -203,13 +161,7 @@ public class ProductReviewService {
         return fallback;
     }
 
-    /**
-     * =====================================================================================
-     * CƠ CHẾ DỰ PHÒNG NỘI BỘ (RULE-BASED LOCAL ANALYTICAL FALLBACK)
-     * =====================================================================================
-     * Khi kết nối AI gặp trục trặc, hàm này thực hiện bóc tách thống kê (tổng lượt, điểm TB, tỷ lệ tích cực/tiêu cực)
-     * và trích xuất các bình luận mẫu để tự xây dựng bản báo cáo hoàn chỉnh 3 phần có tính hành động cao.
-     */
+    // Hàm dự phòng nội bộ: tự bóc tách số liệu & bình luận mẫu từ prompt để dựng báo cáo 3 phần khi AI lỗi/quá tải
     private String buildLocalAnalyticalSummary(String prompt) {
         List<String> positiveSamples = new ArrayList<>();
         List<String> negativeSamples = new ArrayList<>();
@@ -416,36 +368,7 @@ public class ProductReviewService {
                 .orElseThrow(ProductRevNotFoundException::new);
     }
 
-    /**
-     * =====================================================================================
-     * HÀM TẠO MỚI ĐÁNH GIÁ SẢN PHẨM (CREATE VERIFIED REVIEW)
-     * =====================================================================================
-     * 
-     * MỤC ĐÍCH NGHIỆP VỤ:
-     * - Tiếp nhận đánh giá (1-5 sao, bình luận chữ, danh sách ảnh feedback) từ khách hàng.
-     * - Bảo đảm chỉ người thật việc thật (Verified Purchase) mới có quyền đánh giá sản phẩm.
-     * 
-     * LUỒNG XỬ LÝ (PROCESS FLOW):
-     * Bước 1: Kiểm tra sản phẩm có tồn tại và đang mở bán không (getProductOrThrow).
-     * Bước 2: Nhận diện tác giả: Lấy User từ Security Context (người đang đăng nhập).
-     * Bước 3: Xác minh tư cách đánh giá (Verified Purchase Validation):
-     *         - Tìm các dòng hàng (OrderItem) của User ứng với sản phẩm này đã được giao thành công (DELIVERED).
-     *         - Nếu Client chỉ định đích danh orderItemId:
-     *           + Kiểm tra OrderItem có thuộc đơn đã giao không.
-     *           + Kiểm tra tính hợp lệ: Đơn hàng DELIVERED, đã thanh toán PAID, trong hạn 14 ngày (validateOrderEligibleForReview).
-     *           + Chống đánh giá trùng: Kiểm tra OrderItem này đã từng được đánh giá chưa (existsByOrderItemId).
-     *             Nếu đã có -> ném ngoại lệ REVIEW_ALREADY_EXISTS.
-     *         - Nếu Client không chỉ định: Tự động gán cho 1 OrderItem hợp lệ chưa được đánh giá (nếu có).
-     * Bước 4: Xử lý danh sách ảnh đính kèm: Lưu tối đa 5 ảnh, gán displayOrder tuần tự.
-     * Bước 5: Lưu đối tượng ProductReview vào cơ sở dữ liệu.
-     * Bước 6: Kích hoạt đồng bộ điểm số: Gọi refreshProductRatingStats(productId) để tính lại điểm TB và tổng lượt.
-     * 
-     * RÀNG BUỘC (CONSTRAINTS):
-     * - rating: 1 đến 5 sao.
-     * - 1 OrderItem chỉ được đánh giá 1 lần duy nhất (1-to-1 constraint).
-     * - Đơn hàng phải DELIVERED và PAID.
-     * - Thời gian hiện tại <= deliveredAt + 14 ngày.
-     */
+    // Tạo đánh giá mới (kiểm tra đã mua hàng DELIVERED + PAID trong hạn 14 ngày, mỗi OrderItem chỉ đánh giá 1 lần)
     @Transactional
     public ProductReviewResponse create(ProductReviewCreationRequest request) {
         Product product = getProductOrThrow(request.getProductId());
@@ -455,11 +378,14 @@ public class ProductReviewService {
 
         User currentUser = resolveCurrentUserOrNull();
         User author = null;
+        // Kiểm tra nếu là CUSTOMER thì bắt buộc lấy chính user đang đăng nhập (chống giả mạo userId)
         if (currentUser != null && currentUser.getRole() == RoleUser.CUSTOMER) {
             author = currentUser;
+        // Ngược lại (ADMIN/STAFF) kiểm tra nếu có truyền userId thì lấy user theo ID đó
         } else if (request.getUserId() != null) {
             author = resolveUserById(request.getUserId(), currentUser);
         }
+        // Kiểm tra nếu chưa xác định được tác giả thì fallback về user hiện tại
         if (author == null || author.getId() == null) {
             author = currentUser != null ? currentUser : userService.getCurrentUserEntity();
         }
@@ -468,18 +394,23 @@ public class ProductReviewService {
         Long productId = product.getId();
         Long requestedOrderItemId = request.getOrderItemId();
         Instant now = Instant.now();
+        // Kiểm tra điều kiện mua hàng (Verified Purchase) nếu có đầy đủ thông tin user và sản phẩm
         if (orderItemRepository != null && author != null && author.getId() != null && productId != null) {
             List<OrderItem> deliveredItems = orderItemRepository.findDeliveredOrderItemsByUserAndProduct(author.getId(), productId);
+            // Kiểm tra nhánh 1: client chỉ định cụ thể orderItemId cần đánh giá
             if (requestedOrderItemId != null) {
                 OrderItem matched = deliveredItems.stream()
                         .filter(item -> item.getId().equals(requestedOrderItemId))
                         .findFirst()
                         .orElseThrow(() -> new AppException(ErrorCode.REVIEW_ORDER_ITEM_NOT_ELIGIBLE));
+                // Kiểm tra đơn hàng đã giao (DELIVERED), đã thanh toán (PAID) và còn trong hạn 14 ngày
                 validateOrderEligibleForReview(matched.getOrder(), now);
+                // Kiểm tra chống đánh giá trùng: mỗi OrderItem chỉ được review 1 lần
                 if (productReviewRepository.existsByOrderItemId(matched.getId())) {
                     throw new AppException(ErrorCode.REVIEW_ALREADY_EXISTS);
                 }
                 productReview.setOrderItem(matched);
+            // Kiểm tra nhánh 2: client không truyền orderItemId -> tự tìm 1 OrderItem hợp lệ chưa đánh giá
             } else if (!deliveredItems.isEmpty()) {
                 OrderItem unreviewed = deliveredItems.stream()
                         .filter(item -> isOrderEligibleForReview(item.getOrder(), now))
@@ -492,6 +423,7 @@ public class ProductReviewService {
             }
         }
 
+        // Kiểm tra nếu có đính kèm URL ảnh thì tạo danh sách ProductReviewImage (tối đa 5 ảnh)
         if (request.getImageUrls() != null && !request.getImageUrls().isEmpty()) {
             productReview.setImages(buildReviewImages(productReview, request.getImageUrls()));
         }
@@ -501,30 +433,23 @@ public class ProductReviewService {
         return productReviewMapper.toProductReviewResponse(saved);
     }
 
-    /**
-     * =====================================================================================
-     * HÀM CẬP NHẬT ĐÁNH GIÁ (UPDATE REVIEW)
-     * =====================================================================================
-     * 
-     * RÀNG BUỘC PHÂN QUYỀN & THỜI HẠN:
-     * - RBAC: Chỉ chính chủ sở hữu bài đánh giá (Customer) hoặc Quản trị viên (ADMIN) mới có quyền sửa.
-     * - Thời hạn sửa: Khách hàng chỉ được chỉnh sửa đánh giá khi đơn hàng vẫn còn trong thời hạn 14 ngày.
-     * - Đồng bộ điểm: Nếu bài đánh giá bị Admin chuyển đổi sang sản phẩm khác, hệ thống sẽ tự động
-     *   tính lại điểm số cho cả sản phẩm cũ (oldProductId) lẫn sản phẩm mới (newProductId).
-     */
+    // Cập nhật đánh giá (chỉ chủ sở hữu trong hạn 14 ngày hoặc ADMIN, đồng thời tính lại điểm sao của sản phẩm)
     @Transactional
     public ProductReviewResponse update(Long id, ProductReviewUpdateRequest request) {
-        ProductReview pr = productReviewRepository.findById(id).orElseThrow(ProductRevNotFoundException::new);
+        ProductReview pr = productReviewRepository.findById(id)
+                .orElseThrow(ProductRevNotFoundException::new);
         ensureCanModifyReview(pr);
         Long oldProductId = productIdOf(pr);
         User currentUser = resolveCurrentUserOrNull();
         boolean isAdminOrSystem = currentUser == null || currentUser.getRole() == RoleUser.ADMIN;
+        // Kiểm tra nếu không phải ADMIN thì đơn hàng phải còn trong thời hạn 14 ngày mới cho sửa
         if (!isAdminOrSystem && pr.getOrderItem() != null && pr.getOrderItem().getOrder() != null) {
             validateOrderEligibleForReview(pr.getOrderItem().getOrder(), Instant.now());
         }
 
         productReviewMapper.updateProductReview(pr, request);
 
+        // Kiểm tra chỉ ADMIN mới được phép gán lại orderItemId, productId hoặc userId của đánh giá
         if (isAdminOrSystem && request.getOrderItemId() != null && orderItemRepository != null) {
             orderItemRepository.findById(request.getOrderItemId()).ifPresent(pr::setOrderItem);
         }
@@ -537,6 +462,7 @@ public class ProductReviewService {
                 pr.setUser(updatedUser);
             }
         }
+        // Kiểm tra nếu có gửi danh sách ảnh mới thì xóa ảnh cũ và thay bằng ảnh mới
         if (request.getImageUrls() != null && !request.getImageUrls().isEmpty()) {
             if (pr.getImages() == null) {
                 pr.setImages(new ArrayList<>());
@@ -556,15 +482,7 @@ public class ProductReviewService {
         return productReviewMapper.toProductReviewResponse(saved);
     }
 
-    /**
-     * =====================================================================================
-     * HÀM XÓA ĐÁNH GIÁ (DELETE REVIEW)
-     * =====================================================================================
-     * 
-     * RÀNG BUỘC & ĐỒNG BỘ:
-     * - Chỉ chủ sở hữu hoặc ADMIN được phép xóa.
-     * - Sau khi xóa khỏi DB, lập tức tính toán lại average_rating và review_count của sản phẩm.
-     */
+    // Xóa mềm đánh giá (chỉ chủ sở hữu hoặc ADMIN) và cập nhật lại điểm trung bình + số lượt đánh giá của sản phẩm
     @Transactional
     public void delete(Long id) {
         ProductReview review = productReviewRepository.findById(id).orElseThrow(ProductRevNotFoundException::new);
@@ -574,6 +492,7 @@ public class ProductReviewService {
         refreshProductRatingStats(productId);
     }
 
+    // Lấy User đang đăng nhập hiện tại (trả về null nếu chưa đăng nhập hoặc đang chạy unit test không có SecurityContext)
     private User resolveCurrentUserOrNull() {
         try {
             return userService.getCurrentUserEntity();
@@ -582,7 +501,9 @@ public class ProductReviewService {
         }
     }
 
+    // Tìm User theo ID để gán tác giả cho đánh giá (dùng fallback nếu không tìm thấy)
     private User resolveUserById(Long userId, User fallback) {
+        // Kiểm tra userId null thì giữ nguyên user mặc định
         if (userId == null) {
             return fallback;
         }
@@ -592,10 +513,12 @@ public class ProductReviewService {
         return User.builder().id(userId).build();
     }
 
+    // Tạo danh sách entity ảnh đính kèm cho đánh giá (tối đa 5 ảnh, gán displayOrder tăng dần)
     private List<ProductReviewImage> buildReviewImages(ProductReview review, List<String> imageUrls) {
         List<ProductReviewImage> images = new ArrayList<>();
         int order = 1;
         for (String url : imageUrls) {
+            // Kiểm tra bỏ qua URL rỗng
             if (url != null && !url.isBlank()) {
                 images.add(ProductReviewImage.builder()
                         .productReview(review)
@@ -603,6 +526,7 @@ public class ProductReviewService {
                         .mediaType("IMAGE")
                         .displayOrder(order++)
                         .build());
+                // Kiểm tra đã đủ tối đa 5 ảnh thì dừng lại
                 if (images.size() >= 5) {
                     break;
                 }
@@ -611,11 +535,14 @@ public class ProductReviewService {
         return images;
     }
 
+    // Kiểm tra quyền chỉnh sửa/xóa đánh giá (chỉ chủ sở hữu hoặc ADMIN)
     private void ensureCanModifyReview(ProductReview review) {
         User currentUser = resolveCurrentUserOrNull();
+        // Kiểm tra nếu là ADMIN (hoặc hệ thống/unit test) thì bỏ qua kiểm tra chủ sở hữu
         if (currentUser == null || currentUser.getRole() == RoleUser.ADMIN) {
             return;
         }
+        // Kiểm tra nếu người đang đăng nhập không phải tác giả đánh giá thì chặn (401/UNAUTHORIZED)
         if (review.getUser() == null || !currentUser.getId().equals(review.getUser().getId())) {
             throw new AppException(ErrorCode.UNAUTHORIZED);
         }
@@ -626,6 +553,7 @@ public class ProductReviewService {
     @Transactional(readOnly = true)
     public Page<ProductReviewResponse> getByProduct(Long productId, Integer rating, Pageable pageable) {
         ensureProductExists(productId);
+        // Kiểm tra bộ lọc số sao phải nằm trong khoảng 1..5
         if (rating != null && (rating < 1 || rating > 5)) {
             throw new AppException(ErrorCode.INVALID_REVIEW_FILTER);
         }
@@ -634,19 +562,10 @@ public class ProductReviewService {
                 : productReviewRepository.findByProductIdAndRatingAndHiddenFalse(productId, rating, pageable).map(productReviewMapper::toProductReviewResponse);
     }
 
-    /**
-     * =====================================================================================
-     * BƯỚC 1: NGƯỜI DÙNG BÁO CÁO ĐÁNH GIÁ VI PHẠM (REPORT REVIEW)
-     * =====================================================================================
-     * Luồng xử lý:
-     * 1. Tìm đánh giá (không có hoặc đã xóa mềm -> báo lỗi ProductRevNotFoundException).
-     * 2. Chặn nếu người báo cáo chính là chủ đánh giá.
-     * 3. Kiểm tra reason (bắt buộc) và note (bắt buộc khi reason = OTHER, tối đa 500 ký tự).
-     * 4. Tăng reportCount, ghi reportReason, reportNote, reportedAt (giữ lý do của lần báo cáo mới nhất).
-     * 5. Lưu lại, rồi tạo thông báo (type = REVIEW_REPORT, referenceId = reviewId) cho mọi tài khoản ADMIN và STAFF.
-     */
+    // Khách hàng báo cáo đánh giá vi phạm (tăng reportCount, lưu lý do và gửi thông báo cho ADMIN/STAFF)
     @Transactional
     public ProductReviewResponse reportReview(Long reviewId, ReportReviewRequest request) {
+        // Kiểm tra request và lý do báo cáo không được để trống
         if (request == null || request.getReason() == null) {
             throw new AppException(ErrorCode.BAD_REQUEST);
         }
@@ -655,9 +574,11 @@ public class ProductReviewService {
         if (trimmedNote != null && trimmedNote.isEmpty()) {
             trimmedNote = null;
         }
+        // Kiểm tra nếu chọn lý do OTHER thì bắt buộc phải nhập ghi chú chi tiết
         if (reason == ReviewReportReason.OTHER && trimmedNote == null) {
             throw new AppException(ErrorCode.REVIEW_REPORT_NOTE_REQUIRED);
         }
+        // Kiểm tra độ dài ghi chú báo cáo không vượt quá 500 ký tự
         if (trimmedNote != null && trimmedNote.length() > 500) {
             throw new AppException(ErrorCode.REVIEW_REPORT_NOTE_TOO_LONG);
         }
@@ -666,6 +587,7 @@ public class ProductReviewService {
                 .orElseThrow(ProductRevNotFoundException::new);
 
         User currentUser = resolveCurrentUserOrNull();
+        // Kiểm tra không cho phép người dùng tự báo cáo đánh giá của chính mình
         if (currentUser != null && review.getUser() != null
                 && currentUser.getId() != null
                 && currentUser.getId().equals(review.getUser().getId())) {
@@ -679,7 +601,6 @@ public class ProductReviewService {
         review.setReportedAt(LocalDateTime.now(VIETNAM_ZONE));
 
         ProductReview saved = productReviewRepository.save(review);
-
         String productName = saved.getProduct() != null && saved.getProduct().getName() != null
                 ? saved.getProduct().getName()
                 : ("#" + productIdOf(saved));
@@ -692,13 +613,13 @@ public class ProductReviewService {
         if (content.length() > 500) {
             content = content.substring(0, 497) + "...";
         }
-
         notifyAdminsAndStaffsForReviewReport(saved.getId(), title, content);
-
         return productReviewMapper.toProductReviewResponse(saved);
     }
 
+    // Gửi thông báo (Notification) cho toàn bộ ADMIN và STAFF đang hoạt động khi có báo cáo đánh giá mới
     private void notifyAdminsAndStaffsForReviewReport(Long reviewId, String title, String content) {
+        // Kiểm tra đủ service và reviewId trước khi gửi thông báo
         if (notificationService == null || userRepository == null || reviewId == null) {
             return;
         }
@@ -726,13 +647,7 @@ public class ProductReviewService {
         }
     }
 
-    /**
-     * =====================================================================================
-     * BƯỚC 2A: LẤY CHI TIẾT ĐÁNH GIÁ CHO ADMIN / STAFF (GET ADMIN REVIEW DETAIL)
-     * =====================================================================================
-     * Vì entity có @SQLRestriction("deleted_at IS NULL"), đánh giá đã xóa sẽ không tìm thấy,
-     * lúc đó trả thông báo rõ ràng "Đánh giá này đã bị xóa" (ErrorCode.REVIEW_DELETED).
-     */
+    // Lấy chi tiết đánh giá cho ADMIN/STAFF (báo lỗi REVIEW_DELETED nếu đánh giá đã bị xóa mềm)
     @Transactional(readOnly = true)
     public ProductReviewResponse getAdminReviewDetail(Long id) {
         ProductReview review = productReviewRepository.findById(id)
@@ -740,22 +655,10 @@ public class ProductReviewService {
         return enrichHandledByName(productReviewMapper.toProductReviewResponse(review));
     }
 
-    /**
-     * =====================================================================================
-     * BƯỚC 2B: ADMIN VÀ STAFF XỬ LÝ ĐÁNH GIÁ (HANDLE REVIEW: DISMISS | HIDE | UNHIDE | DELETE)
-     * =====================================================================================
-     * - DISMISS (bỏ qua): đặt reportCount = 0, xóa reportReason, reportNote, reportedAt.
-     *   Đánh giá giữ nguyên, không cần tính lại điểm.
-     * - HIDE (ẩn): bắt buộc có note, đặt isHidden = true, ghi handledBy và handleNote.
-     * - UNHIDE (khôi phục / bỏ ẩn): đặt isHidden = false, đặt reportCount = 0, xóa reportReason,
-     *   reportNote, reportedAt, ghi lại handledBy và handleNote (mặc định "Khôi phục: nội dung hợp lệ"
-     *   nếu không truyền note), sau đó tính lại điểm trung bình và số lượng đánh giá của sản phẩm.
-     * - DELETE (xóa hẳn): bắt buộc có note, gọi hàm xóa mềm hiện có (đặt deleted_at), ghi handledBy và handleNote.
-     * - Sau HIDE, UNHIDE và DELETE: tính lại điểm trung bình và số lượng đánh giá của sản phẩm,
-     *   rồi đánh dấu đã đọc các thông báo có reviewId này để admin khác không xử lý trùng.
-     */
+    // ADMIN/STAFF xử lý đánh giá bị báo cáo theo 4 hành động: DISMISS (bỏ qua), HIDE (ẩn), UNHIDE (khôi phục), DELETE (xóa mềm)
     @Transactional
     public ProductReviewResponse handleReview(Long id, HandleReviewRequest request) {
+        // Kiểm tra request và hành động xử lý không được null
         if (request == null || request.getAction() == null) {
             throw new AppException(ErrorCode.BAD_REQUEST);
         }
@@ -764,9 +667,11 @@ public class ProductReviewService {
         if (trimmedNote != null && trimmedNote.isEmpty()) {
             trimmedNote = null;
         }
+        // Kiểm tra hành động HIDE hoặc DELETE bắt buộc phải nhập ghi chú lý do
         if ((action == ReviewHandleAction.HIDE || action == ReviewHandleAction.DELETE) && trimmedNote == null) {
             throw new AppException(ErrorCode.REVIEW_HANDLE_NOTE_REQUIRED);
         }
+        // Kiểm tra độ dài ghi chú xử lý không vượt quá 500 ký tự
         if (trimmedNote != null && trimmedNote.length() > 500) {
             throw new AppException(ErrorCode.BAD_REQUEST);
         }
@@ -776,7 +681,9 @@ public class ProductReviewService {
 
         int currentReportCount = review.getReportCount() != null ? review.getReportCount() : 0;
 
+        // Kiểm tra nhánh DISMISS: bỏ qua báo cáo, reset thông tin báo cáo về 0/null
         if (action == ReviewHandleAction.DISMISS) {
+            // Kiểm tra đánh giá đã bị ẩn hoặc không có báo cáo nào thì không thể DISMISS nữa
             if (review.isHidden() || currentReportCount <= 0) {
                 throw new AppException(ErrorCode.REVIEW_ALREADY_HANDLED);
             }
@@ -792,7 +699,9 @@ public class ProductReviewService {
         User currentUser = resolveCurrentUserOrNull();
         Long handlerId = currentUser != null ? currentUser.getId() : null;
 
+        // Kiểm tra nhánh HIDE: ẩn đánh giá khỏi trang sản phẩm và tính lại điểm sao
         if (action == ReviewHandleAction.HIDE) {
+            // Kiểm tra nếu đánh giá đã ẩn trước đó rồi thì báo lỗi đã xử lý
             if (review.isHidden()) {
                 throw new AppException(ErrorCode.REVIEW_ALREADY_HANDLED);
             }
@@ -806,7 +715,9 @@ public class ProductReviewService {
             return enrichHandledByName(productReviewMapper.toProductReviewResponse(saved));
         }
 
+        // Kiểm tra nhánh UNHIDE: khôi phục đánh giá đang ẩn, reset báo cáo và tính lại điểm sao
         if (action == ReviewHandleAction.UNHIDE) {
+            // Kiểm tra nếu đánh giá chưa bị ẩn thì không thể khôi phục
             if (!review.isHidden()) {
                 throw new AppException(ErrorCode.REVIEW_ALREADY_HANDLED);
             }
@@ -825,7 +736,7 @@ public class ProductReviewService {
             return enrichHandledByName(productReviewMapper.toProductReviewResponse(saved));
         }
 
-        // action == ReviewHandleAction.DELETE
+        // Nhánh DELETE: lưu người/lý do xử lý rồi xóa mềm đánh giá và tính lại điểm sao sản phẩm
         Long productId = productIdOf(review);
         review.setHandledBy(handlerId);
         review.setHandleNote(trimmedNote);
@@ -839,6 +750,7 @@ public class ProductReviewService {
         return responseDto;
     }
 
+    // Bổ sung tên hiển thị của người xử lý (handledByName) cho 1 DTO đánh giá
     private ProductReviewResponse enrichHandledByName(ProductReviewResponse dto) {
         if (dto == null || dto.getHandledBy() == null) {
             return dto;
@@ -857,6 +769,7 @@ public class ProductReviewService {
         return dto;
     }
 
+    // Bổ sung tên người xử lý (handledByName) hàng loạt cho danh sách DTO đánh giá (gom query để tránh N+1)
     private List<ProductReviewResponse> enrichHandledByNames(List<ProductReviewResponse> list) {
         if (list == null || list.isEmpty()) {
             return list;
@@ -886,6 +799,7 @@ public class ProductReviewService {
         return list;
     }
 
+    // Đánh dấu đã đọc các thông báo báo cáo đánh giá sau khi đã có Admin/Staff xử lý xong
     private void markReviewReportNotificationsAsRead(Long reviewId) {
         if (notificationService == null || reviewId == null) {
             return;
@@ -905,16 +819,7 @@ public class ProductReviewService {
                 .toList();
     }
 
-    /**
-     * =====================================================================================
-     * LẤY DANH SÁCH MÓN HÀNG ĐỦ ĐIỀU KIỆN ĐÁNH GIÁ (REVIEWABLE ORDER ITEMS)
-     * =====================================================================================
-     * 
-     * LUỒNG NGHIỆP VỤ:
-     * - Chỉ các món hàng thuộc đơn đã giao thành công (DELIVERED), đã thanh toán (PAID)
-     *   và còn trong thời hạn 14 ngày kể từ lúc nhận hàng mới được hiển thị tại màn hình "Chờ đánh giá".
-     * - Ghép nối thông tin đánh giá cũ nếu món hàng đã từng được đánh giá (reviewed = true/false).
-     */
+    // Lấy danh sách các dòng hàng đã giao (DELIVERED), đã thanh toán (PAID) trong hạn 14 ngày để khách hàng đánh giá
     @Transactional(readOnly = true)
     public List<ReviewableOrderItemResponse> getMyReviewableOrderItems(Long orderId) {
         User currentUser = userService.getCurrentUserEntity();
@@ -940,11 +845,9 @@ public class ProductReviewService {
                 .toList();
     }
 
-    /**
-     * Kiểm tra đơn hàng có đủ điều kiện đánh giá hay không (boolean).
-     * Ràng buộc: DELIVERED + PAID + deliveredAt != null + now <= deliveredAt + 14 ngày.
-     */
+    // Kiểm tra đơn hàng có đủ điều kiện đánh giá không (DELIVERED + PAID + trong hạn 14 ngày, trả về boolean)
     private boolean isOrderEligibleForReview(Order order, Instant now) {
+        // Kiểm tra trạng thái giao hàng, thanh toán và mốc thời gian giao hàng
         if (order == null
                 || order.getOrderStatus() != OrderStatus.DELIVERED
                 || order.getPaymentStatus() != PaymentStatus.PAID
@@ -952,31 +855,35 @@ public class ProductReviewService {
             return false;
         }
         Instant deliveredInstant = order.getDeliveredAt().atZone(VIETNAM_ZONE).toInstant();
+        // Kiểm tra thời điểm giao hàng không nằm ở tương lai
         if (deliveredInstant.isAfter(now)) {
             return false;
         }
         return !now.isAfter(deliveredInstant.plus(REVIEW_WINDOW));
     }
 
-    /**
-     * Xác minh tính hợp lệ của đơn hàng và ném ngoại lệ tương ứng nếu vi phạm.
-     */
+    // Kiểm tra đơn hàng đủ điều kiện đánh giá và ném AppException tương ứng nếu vi phạm
     private void validateOrderEligibleForReview(Order order, Instant now) {
+        // Kiểm tra đơn hàng tồn tại và đã giao thành công (DELIVERED)
         if (order == null || order.getOrderStatus() != OrderStatus.DELIVERED) {
             throw new AppException(ErrorCode.REVIEW_ORDER_ITEM_NOT_ELIGIBLE);
         }
+        // Kiểm tra đơn hàng đã thanh toán (PAID) chưa
         if (order.getPaymentStatus() != PaymentStatus.PAID) {
             throw new AppException(ErrorCode.REVIEW_ORDER_NOT_PAID);
         }
+        // Kiểm tra có mốc thời gian giao hàng để tính hạn đánh giá không
         if (order.getDeliveredAt() == null) {
             throw new AppException(ErrorCode.REVIEW_WINDOW_EXPIRED);
         }
         Instant deliveredInstant = order.getDeliveredAt().atZone(VIETNAM_ZONE).toInstant();
+        // Kiểm tra chưa quá hạn 14 ngày kể từ lúc giao hàng
         if (deliveredInstant.isAfter(now) || now.isAfter(deliveredInstant.plus(REVIEW_WINDOW))) {
             throw new AppException(ErrorCode.REVIEW_WINDOW_EXPIRED);
         }
     }
 
+    // Chuyển đổi OrderItem và đánh giá hiện có (nếu có) sang DTO hiển thị danh sách chờ đánh giá
     private ReviewableOrderItemResponse toReviewableOrderItemResponse(OrderItem item, ProductReview existingReview) {
         Order order = item.getOrder();
         ProductVariant variant = item.getProductVariant();
@@ -1006,6 +913,7 @@ public class ProductReviewService {
                 .build();
     }
 
+    // Lấy URL ảnh đại diện của biến thể (ưu tiên ảnh chính isMain), nếu không có thì lấy ảnh của sản phẩm
     private String resolveProductImageUrl(ProductVariant variant, Product product) {
         if (variant != null && variant.getImages() != null && !variant.getImages().isEmpty()) {
             String variantUrl = variant.getImages().stream()
@@ -1050,6 +958,7 @@ public class ProductReviewService {
         return new ReviewSummaryResponse(rounded, total, countByStar);
     }
 
+    // Tìm Product theo ID, ném PRODUCT_NOT_FOUND nếu không tồn tại
     private Product getProductOrThrow(Long productId) {
         if (productId == null) {
             throw new AppException(ErrorCode.PRODUCT_NOT_FOUND);
@@ -1070,25 +979,15 @@ public class ProductReviewService {
         return review == null || review.getProduct() == null ? null : review.getProduct().getId();
     }
 
-    /**
-     * =====================================================================================
-     * ĐỒNG BỘ ĐIỂM SỐ TRUNG BÌNH & SỐ LƯỢNG ĐÁNH GIÁ (DENORMALIZED STATS REFRESH)
-     * =====================================================================================
-     * 
-     * THIẾT KẾ KIẾN TRÚC & HIỆU NĂNG:
-     * - Để danh sách sản phẩm hiển thị siêu tốc (O(1)), hệ thống không tính AVG() mỗi lần xem
-     *   mà lưu sẵn giá trị vào cột average_rating và review_count trên bảng Product.
-     * - Khi có thao tác Thêm, Sửa hoặc Xóa đánh giá, hàm này được kích hoạt để:
-     *   1. Đếm lại tổng số lượt đánh giá hợp lệ.
-     *   2. Tính lại trung bình số sao, làm tròn 1 chữ số thập phân (RoundingMode.HALF_UP, ví dụ 4.67 -> 4.7).
-     *   3. Cập nhật trực tiếp vào bảng Product. Nếu chưa có đánh giá nào -> average_rating = null, review_count = 0.
-     */
+    // Tính lại và lưu điểm trung bình (average_rating) cùng tổng lượt đánh giá (review_count) lên bảng Product
     private void refreshProductRatingStats(Long productId) {
+        // Kiểm tra productId hợp lệ mới cập nhật thống kê
         if (productId == null) {
             return;
         }
         long total = productReviewRepository.countByProductIdAndHiddenFalse(productId);
         BigDecimal average = null;
+        // Kiểm tra nếu sản phẩm có ít nhất 1 đánh giá hợp lệ thì tính điểm trung bình làm tròn 1 chữ số thập phân
         if (total > 0) {
             Double raw = productReviewRepository.findAverageRating(productId);
             if (raw != null) {
