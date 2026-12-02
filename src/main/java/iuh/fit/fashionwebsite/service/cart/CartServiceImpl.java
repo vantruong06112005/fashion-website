@@ -140,7 +140,6 @@ public class CartServiceImpl implements CartService {
         cartItemRepository.flush();
     }
 
-    // Lấy các dòng giỏ được chọn để mua; không truyền id thì lấy toàn bộ giỏ
     // [Khang] CHECKBOX GIỎ HÀNG (backend) - lấy các dòng được tick để thanh toán; không gửi id thì lấy cả giỏ
     public java.util.List<CartItem> selectItems(User user, java.util.Collection<Long> itemIds) {
         if (user.getCart() == null || user.getCart().getItems().isEmpty()) {

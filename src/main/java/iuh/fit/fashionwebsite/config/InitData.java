@@ -1180,7 +1180,9 @@ public class InitData implements CommandLineRunner {
                                           LocalDateTime startDate, LocalDateTime endDate, boolean isActive,
                                           LocalDateTime createdAt, LocalDateTime updatedAt) {
         restoreIfSoftDeleted("special_offers", "title", title);
+        restoreIfSoftDeleted("special_offers", "title", "FW-DEMO-V1 | " + title);
         SpecialOffer so = specialOfferRepository.findFirstByTitle(title)
+                .or(() -> specialOfferRepository.findFirstByTitle("FW-DEMO-V1 | " + title))
                 .orElse(new SpecialOffer());
 
         so.setTitle(title);
@@ -1242,8 +1244,9 @@ public class InitData implements CommandLineRunner {
         o.setUser(user);
         o.setShippingRecipientName(shippingRecipientName);
         o.setShippingPhone(shippingPhone);
-        o.setShippingAddress(shippingAddress);
-        String[] shippingLocation = resolveShippingLocation(shippingAddress);
+        String resolvedAddress = resolveShippingAddress(user, shippingAddress);
+        o.setShippingAddress(resolvedAddress);
+        String[] shippingLocation = resolveShippingLocation(resolvedAddress);
         o.setShippingProvinceName(shippingLocation[0]);
         o.setShippingWardName(shippingLocation[1]);
         o.setShippingProvider(shippingProvider);
@@ -1263,6 +1266,28 @@ public class InitData implements CommandLineRunner {
         orders.put(orderCode, saved);
         trackSeeded(saved, saved.getId());
         return saved;
+    }
+
+    private String resolveShippingAddress(User user, String rawAddress) {
+        if (rawAddress != null
+                && !rawAddress.contains("mô phỏng")
+                && !rawAddress.contains("không giao hàng thật")
+                && !rawAddress.startsWith("Địa chỉ giao hàng mặc định của")) {
+            return rawAddress;
+        }
+        String uname = user != null ? user.getUsername() : "";
+        return switch (uname) {
+            case "truong01" -> "12 Nguyễn Văn Bảo, Phường 4, Quận Gò Vấp, TP. Hồ Chí Minh";
+            case "an01" -> "45 Lê Lợi, Phường Bến Thành, Quận 1, TP. Hồ Chí Minh";
+            case "binh01" -> "123 Quang Trung, Phường 10, Quận Gò Vấp, TP. Hồ Chí Minh";
+            case "cuong01" -> "215 Cộng Hòa, Phường 13, Quận Tân Bình, TP. Hồ Chí Minh";
+            case "dung01" -> "88 Cách Mạng Tháng Tám, Phường 6, Quận 3, TP. Hồ Chí Minh";
+            case "ha01" -> "56 Phan Xích Long, Phường 2, Quận Phú Nhuận, TP. Hồ Chí Minh";
+            case "lan01" -> "142 Nguyễn Thị Minh Khai, Phường Võ Thị Sáu, Quận 3, TP. Hồ Chí Minh";
+            case "mai01" -> "310 Điện Biên Phủ, Phường 17, Quận Bình Thạnh, TP. Hồ Chí Minh";
+            case "nam01" -> "79 Hoàng Văn Thụ, Phường 8, Quận Phú Nhuận, TP. Hồ Chí Minh";
+            default -> "80 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh";
+        };
     }
 
     private String[] resolveShippingLocation(String shippingAddress) {
@@ -1501,7 +1526,7 @@ public class InitData implements CommandLineRunner {
         pr.setProduct(product);
         pr.setOrderItem(orderItem);
         pr.setRating(rating);
-        pr.setComment(comment);
+        pr.setComment(cleanReviewComment(comment, rating));
         pr.setUserHeight(userHeight);
         pr.setUserWeight(userWeight);
         pr.setFitRating(fitRating);
@@ -1512,6 +1537,22 @@ public class InitData implements CommandLineRunner {
         reviews.put(reviewKey, saved);
         trackSeeded(saved, saved.getId());
         return saved;
+    }
+
+    private String cleanReviewComment(String comment, Integer rating) {
+        if (comment == null || !comment.contains("ĐÁNH GIÁ GIẢ LẬP")) {
+            return comment;
+        }
+        if (rating != null && rating <= 1) {
+            return "Sản phẩm chưa đúng như kỳ vọng của mình, chất vải hơi mỏng so với mô tả.";
+        }
+        if (comment.contains("mức trung bình")) {
+            return "Độ vừa vặn ở mức ổn, mặc đi làm hay đi chơi hằng ngày đều tạm được.";
+        }
+        if (comment.contains("Màu và size đúng lựa chọn")) {
+            return "Màu sắc và size đúng như mô tả, đóng gói gọn gàng và giao hàng khá nhanh.";
+        }
+        return "Form áo quần mặc vừa vặn, chất vải mềm thoáng và đường may chắc chắn.";
     }
 
     private ProductReviewImage seedProductReviewImage(ProductReview productReview, String imageUrl,
@@ -2731,19 +2772,19 @@ public class InitData implements CommandLineRunner {
     }
 
     private void seedAllPaymentMethodsAndOffers() {
-        pm_cod = seedPaymentMethod("FWDEMO1_COD", "Thanh toán khi nhận hàng (COD)", "Thu tiền khi giao hàng — giao dịch giả lập.", "https://res.cloudinary.com/n8agmdkc/image/upload/v1796181465/Icon-COD.jpg", true, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
-        pm_bank = seedPaymentMethod("FWDEMO1_BANK", "Thanh toán online (VietQR)", "Không có tài khoản ngân hàng hoặc giao dịch thật.", null, false, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
+        pm_cod = seedPaymentMethod("FWDEMO1_COD", "Thanh toán khi nhận hàng (COD)", "Thanh toán tiền mặt trực tiếp cho nhân viên giao hàng khi nhận hàng.", "https://res.cloudinary.com/n8agmdkc/image/upload/v1796181465/Icon-COD.jpg", true, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
+        pm_bank = seedPaymentMethod("FWDEMO1_BANK", "Thanh toán online (VietQR)", "Thanh toán chuyển khoản nhanh qua mã QR VietQR.", null, false, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
         pm_vnpay = seedPaymentMethod("FWDEMO1_VNPAY", "Thanh toán online (VNPay)", "Thanh toán trực tuyến qua VNPay.", "https://res.cloudinary.com/n8agmdkc/image/upload/v1796181464/Icon-VNPAY-QR.webp", true, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
-        offer1 = seedSpecialOffer("FW-DEMO-V1 | Đầu năm", 10, null, "PRODUCT", new BigDecimal("0"), null, dt("2026-01-01 00:00:00"), dt("2026-03-01 00:00:00"), false, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
-        offer2 = seedSpecialOffer("FW-DEMO-V1 | Hè", 15, null, "PRODUCT", new BigDecimal("0"), null, dt("2026-05-01 00:00:00"), dt("2026-08-01 00:00:00"), false, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
-        offer3 = seedSpecialOffer("FW-DEMO-V1 | Thu", 10, null, "PRODUCT", new BigDecimal("0"), null, dt("2026-09-01 00:00:00"), dt("2026-10-01 00:00:00"), false, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
-        offer4 = seedSpecialOffer("FW-DEMO-V1 | Tháng 10", 12, null, "PRODUCT", new BigDecimal("0"), null, dt("2026-10-01 00:00:00"), dt("2026-11-01 00:00:00"), true, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
-        offer5 = seedSpecialOffer("FW-DEMO-V1 | Sắp diễn ra", 20, null, "PRODUCT", new BigDecimal("0"), null, dt("2026-11-01 00:00:00"), dt("2026-12-01 00:00:00"), true, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
+        offer1 = seedSpecialOffer("Đầu năm", 10, null, "PRODUCT", new BigDecimal("0"), null, dt("2026-01-01 00:00:00"), dt("2026-03-01 00:00:00"), false, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
+        offer2 = seedSpecialOffer("Hè", 15, null, "PRODUCT", new BigDecimal("0"), null, dt("2026-05-01 00:00:00"), dt("2026-08-01 00:00:00"), false, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
+        offer3 = seedSpecialOffer("Thu", 10, null, "PRODUCT", new BigDecimal("0"), null, dt("2026-09-01 00:00:00"), dt("2026-10-01 00:00:00"), false, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
+        offer4 = seedSpecialOffer("Tháng 10", 12, null, "PRODUCT", new BigDecimal("0"), null, dt("2026-10-01 00:00:00"), dt("2026-11-01 00:00:00"), true, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
+        offer5 = seedSpecialOffer("Sắp diễn ra", 20, null, "PRODUCT", new BigDecimal("0"), null, dt("2026-11-01 00:00:00"), dt("2026-12-01 00:00:00"), true, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
 
-        seedSpecialOffer("FW-DEMO-V1 | Đơn từ 500K giảm 50K", null, new BigDecimal("50000"), "ORDER",
+        seedSpecialOffer("Đơn từ 500K giảm 50K", null, new BigDecimal("50000"), "ORDER",
                 new BigDecimal("500000"), null, dt("2026-01-01 00:00:00"), dt("2027-01-01 00:00:00"),
                 true, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
-        seedSpecialOffer("FW-DEMO-V1 | Đơn từ 1 triệu giảm 100K", null, new BigDecimal("100000"), "ORDER",
+        seedSpecialOffer("Đơn từ 1 triệu giảm 100K", null, new BigDecimal("100000"), "ORDER",
                 new BigDecimal("1000000"), null, dt("2026-01-01 00:00:00"), dt("2027-01-01 00:00:00"),
                 true, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
 
@@ -2789,10 +2830,10 @@ public class InitData implements CommandLineRunner {
         seedSpecialOfferProduct(offer5, p040, null, dt("2025-12-01 00:00:00"), dt("2025-12-01 00:00:00"));
 
         LocalDateTime now = LocalDateTime.now();
-        SpecialOffer offer6 = seedSpecialOffer("FW-DEMO-V1 | Sale Thể thao & Owen 15%", 15, null, "PRODUCT",
+        SpecialOffer offer6 = seedSpecialOffer("Sale Thể thao & Owen 15%", 15, null, "PRODUCT",
                 new BigDecimal("0"), null, now.minusDays(3), now.plusMonths(3), true,
                 now.minusDays(3), now.minusDays(3));
-        SpecialOffer offer7 = seedSpecialOffer("FW-DEMO-V1 | Giảm thẳng 50K Sơ mi & Quần tây Owen", null,
+        SpecialOffer offer7 = seedSpecialOffer("Giảm thẳng 50K Sơ mi & Quần tây Owen", null,
                 new BigDecimal("50000"), "PRODUCT", new BigDecimal("0"), null, now.minusDays(1),
                 now.plusMonths(2), true, now.minusDays(1), now.minusDays(1));
 
@@ -2807,31 +2848,31 @@ public class InitData implements CommandLineRunner {
         seedSpecialOfferProduct(offer7, owen_p015, null, now.minusDays(1), now.minusDays(1));
         seedSpecialOfferProduct(offer7, owen_p017, null, now.minusDays(1), now.minusDays(1));
 
-        SpecialOffer offer8 = seedSpecialOffer("FW-DEMO-V1 | Ưu đãi Đồ tập Nữ & Pickleball 18%", 18, null, "PRODUCT",
+        SpecialOffer offer8 = seedSpecialOffer("Ưu đãi Đồ tập Nữ & Pickleball 18%", 18, null, "PRODUCT",
                 new BigDecimal("0"), new BigDecimal("120000"), now.minusDays(5), now.plusMonths(4), true,
                 now.minusDays(5), now.minusDays(5));
-        SpecialOffer offer9 = seedSpecialOffer("FW-DEMO-V1 | Giảm thẳng 40K Áo thun & Quần short Nam", null,
+        SpecialOffer offer9 = seedSpecialOffer("Giảm thẳng 40K Áo thun & Quần short Nam", null,
                 new BigDecimal("40000"), "PRODUCT", new BigDecimal("0"), null, now.minusDays(7),
                 now.plusMonths(3), true, now.minusDays(7), now.minusDays(7));
-        SpecialOffer offer10 = seedSpecialOffer("FW-DEMO-V1 | Bộ sưu tập Owen Công sở Cao cấp giảm 12%", 12, null, "PRODUCT",
+        SpecialOffer offer10 = seedSpecialOffer("Bộ sưu tập Owen Công sở Cao cấp giảm 12%", 12, null, "PRODUCT",
                 new BigDecimal("0"), new BigDecimal("250000"), now.minusDays(2), now.plusMonths(5), true,
                 now.minusDays(2), now.minusDays(2));
-        SpecialOffer offer11 = seedSpecialOffer("FW-DEMO-V1 | Flash Sale Biến thể Hot giảm 25%", 25, null, "PRODUCT",
+        SpecialOffer offer11 = seedSpecialOffer("Flash Sale Biến thể Hot giảm 25%", 25, null, "PRODUCT",
                 new BigDecimal("0"), new BigDecimal("150000"), now.minusDays(1), now.plusMonths(1), true,
                 now.minusDays(1), now.minusDays(1));
-        SpecialOffer offer12 = seedSpecialOffer("FW-DEMO-V1 | Đại tiệc Tết 2027 giảm 22%", 22, null, "PRODUCT",
+        SpecialOffer offer12 = seedSpecialOffer("Đại tiệc Tết 2027 giảm 22%", 22, null, "PRODUCT",
                 new BigDecimal("0"), new BigDecimal("200000"), now.plusDays(15), now.plusMonths(2), true,
                 now.minusDays(1), now.minusDays(1));
-        seedSpecialOffer("FW-DEMO-V1 | Đơn từ 800K giảm 80K", null, new BigDecimal("80000"), "ORDER",
+        seedSpecialOffer("Đơn từ 800K giảm 80K", null, new BigDecimal("80000"), "ORDER",
                 new BigDecimal("800000"), null, now.minusDays(10), now.plusMonths(6),
                 true, now.minusDays(10), now.minusDays(10));
-        seedSpecialOffer("FW-DEMO-V1 | Đơn từ 1.5 triệu giảm 10% tối đa 250K", 10, null, "ORDER",
+        seedSpecialOffer("Đơn từ 1.5 triệu giảm 10% tối đa 250K", 10, null, "ORDER",
                 new BigDecimal("1500000"), new BigDecimal("250000"), now.minusDays(10), now.plusMonths(6),
                 true, now.minusDays(10), now.minusDays(10));
-        seedSpecialOffer("FW-DEMO-V1 | Đơn từ 2 triệu giảm 220K", null, new BigDecimal("220000"), "ORDER",
+        seedSpecialOffer("Đơn từ 2 triệu giảm 220K", null, new BigDecimal("220000"), "ORDER",
                 new BigDecimal("2000000"), null, now.minusDays(4), now.plusMonths(6),
                 true, now.minusDays(4), now.minusDays(4));
-        seedSpecialOffer("FW-DEMO-V1 | Ưu đãi Giỏ hàng Cuối tuần giảm 8% (Tạm ngưng)", 8, null, "ORDER",
+        seedSpecialOffer("Ưu đãi Giỏ hàng Cuối tuần giảm 8% (Tạm ngưng)", 8, null, "ORDER",
                 new BigDecimal("400000"), new BigDecimal("90000"), now.minusMonths(1), now.plusMonths(1),
                 false, now.minusMonths(1), now.minusDays(2));
 
@@ -4673,6 +4714,14 @@ public class InitData implements CommandLineRunner {
                         "Giao hàng giờ hành chính, vui lòng gọi điện trước khi tới.",
                         created, delivered);
             } else {
+                String cleanAddr = resolveShippingAddress(ord.getUser(), ord.getShippingAddress());
+                if (!cleanAddr.equals(ord.getShippingAddress())) {
+                    ord.setShippingAddress(cleanAddr);
+                    String[] loc = resolveShippingLocation(cleanAddr);
+                    ord.setShippingProvinceName(loc[0]);
+                    ord.setShippingWardName(loc[1]);
+                    ord = orderRepository.save(ord);
+                }
                 orders.put(code, ord);
                 trackSeeded(ord, ord.getId());
             }
