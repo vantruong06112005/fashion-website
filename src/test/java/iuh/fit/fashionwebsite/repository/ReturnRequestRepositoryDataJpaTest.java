@@ -270,6 +270,58 @@ class ReturnRequestRepositoryDataJpaTest {
     }
 
     /**
+     * Kiểm thử {@link ReturnRequestRepository#searchForAdmin} khi lọc theo {@code WAITING_CUSTOMER_FEEDBACK}
+     * trả về cả phiếu đang ở trạng thái chờ phản hồi lẫn phiếu đã hoàn tiền một phần nhưng còn giữ hàng tại kho ({@code completedAt == null}).
+     */
+    @Test
+    void searchForAdminWaitingCustomerFeedbackIncludesPartialRefundHoldingGoods() {
+        LocalDateTime now = LocalDateTime.of(2026, 11, 30, 14, 0);
+        ReturnRequest waiting = ReturnRequest.builder()
+                .returnCode("RT-FILTER-WAIT-01")
+                .user(customer)
+                .order(order)
+                .reason("DEFECTIVE")
+                .status(ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK)
+                .isOverdue(false)
+                .build();
+        ReturnRequest partialHolding = ReturnRequest.builder()
+                .returnCode("RT-FILTER-HOLD-02")
+                .user(customer)
+                .order(order)
+                .reason("DEFECTIVE")
+                .status(ReturnRequestStatus.REFUNDED)
+                .receivedAt(now.minusDays(2))
+                .inspectedAt(now.minusDays(1))
+                .refundedAt(now)
+                .completedAt(null)
+                .refundAmount(new BigDecimal("90000"))
+                .isOverdue(false)
+                .build();
+        ReturnRequest closedRefund = ReturnRequest.builder()
+                .returnCode("RT-FILTER-CLOSED-03")
+                .user(customer)
+                .order(order)
+                .reason("DEFECTIVE")
+                .status(ReturnRequestStatus.REFUNDED)
+                .refundedAt(now.minusDays(1))
+                .completedAt(now)
+                .refundAmount(new BigDecimal("180000"))
+                .isOverdue(false)
+                .build();
+
+        returnRequestRepository.saveAllAndFlush(List.of(waiting, partialHolding, closedRefund));
+        entityManager.clear();
+
+        List<String> codes = returnRequestRepository.searchForAdmin(
+                        ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK, null, null, PageRequest.of(0, 10))
+                .getContent().stream().map(ReturnRequest::getReturnCode).toList();
+
+        assertTrue(codes.contains("RT-FILTER-WAIT-01"));
+        assertTrue(codes.contains("RT-FILTER-HOLD-02"));
+        assertFalse(codes.contains("RT-FILTER-CLOSED-03"));
+    }
+
+    /**
      * Kiểm thử migration dữ liệu tự động {@link ReturnRequestConfig#migrateLegacyFlatColumnsToNormalizedTables(DataSource)}:
      * khi bảng {@code return_requests} cũ còn các cột phẳng ({@code request_type}, {@code resolved_at},
      * {@code return_tracking_code}, {@code refund_amount}, {@code is_overdue}, {@code staff_contact_log}),

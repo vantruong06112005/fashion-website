@@ -93,6 +93,9 @@ public class ReturnRequestResponse {
     private Boolean customerConfirmedPlan;
     private Boolean proposedChangeOfMind;
     private String customerNote;
+    private Boolean holdingRejectedItems;
+    private ReturnRequestStatus followUpStatus;
+    private String followUpStatusDisplayName;
     private LocalDateTime restockedAt;
     private Long approvedBy;
     private Long inspectedBy;
