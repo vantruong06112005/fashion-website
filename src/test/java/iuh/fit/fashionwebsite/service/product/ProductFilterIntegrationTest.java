@@ -1,6 +1,5 @@
 package iuh.fit.fashionwebsite.service.product;
 
-import iuh.fit.fashionwebsite.dto.ProductSizeRange;
 import iuh.fit.fashionwebsite.dto.request.ProductFilterRequest;
 import iuh.fit.fashionwebsite.dto.request.ProductUpdateRequest;
 import iuh.fit.fashionwebsite.dto.response.ProductResponse;
@@ -109,28 +108,6 @@ class ProductFilterIntegrationTest {
         assertEquals(shirt.getId(), result.getFirst().getId());
         assertEquals("https://example.test/shirt.jpg", result.getFirst().getProductImages().getFirst().getImageUrl());
         assertEquals(2, result.getFirst().getVariants().size());
-    }
-
-    @Test
-    void persistsAndClearsTheSizeGuideWithoutChangingOlderUpdates() {
-        var row = new ProductSizeRange("M", new BigDecimal("166"), new BigDecimal("173"),
-                new BigDecimal("61"), new BigDecimal("69"));
-        var request = new ProductUpdateRequest();
-        request.setSizeGuide(List.of(row));
-        service.update(shirt.getId(), request);
-        em.flush();
-        em.clear();
-        assertEquals(List.of(row), service.getById(shirt.getId()).getSizeGuide());
-        assertEquals(List.of(row), service.search(new ProductFilterRequest()).getFirst().getSizeGuide());
-
-        service.update(shirt.getId(), new ProductUpdateRequest());
-        assertEquals(List.of(row), service.getById(shirt.getId()).getSizeGuide());
-
-        request.setSizeGuide(List.of());
-        service.update(shirt.getId(), request);
-        em.flush();
-        em.clear();
-        assertEquals(List.of(), service.getById(shirt.getId()).getSizeGuide());
     }
 
     @Test

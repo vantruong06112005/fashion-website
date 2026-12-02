@@ -1,9 +1,6 @@
 package iuh.fit.fashionwebsite.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import iuh.fit.fashionwebsite.dto.ProductSizeRange;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.SQLDelete;
@@ -42,10 +39,6 @@ public class Product extends BaseEntity {
 
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "size_guide")
-    private List<ProductSizeRange> sizeGuide;
 
     @Column(name = "base_price", nullable = false)
     private BigDecimal basePrice;
