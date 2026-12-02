@@ -11,6 +11,8 @@ import iuh.fit.fashionwebsite.service.checkout.OrderService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -103,13 +105,14 @@ public class OrderController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate createdAt,
             @RequestParam(name = "order_status", required = false) OrderStatus orderStatus,
             @RequestParam(name = "payment_status", required = false) PaymentStatus paymentStatus,
-            @RequestParam(defaultValue = "0") @PositiveOrZero int page
+            @RequestParam(defaultValue = "0") @PositiveOrZero int page,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(50) int size
     ) {
         return ApiResponse.<Page<OrderResponse>>builder()
                 .code(200)
                 .message("Get all orders successfully")
                 .data(orderService.getAllOrders(
-                        userId, orderCode, createdAt, orderStatus, paymentStatus, page))
+                        userId, orderCode, createdAt, orderStatus, paymentStatus, page, size))
                 .build();
     }
 

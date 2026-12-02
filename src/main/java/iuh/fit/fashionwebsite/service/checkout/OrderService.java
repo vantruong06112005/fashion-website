@@ -86,7 +86,6 @@ public class OrderService {
     private final ReturnRefundCalculator returnRefundCalculator;
     private final Clock returnRequestClock;
 
-    private static final int ORDER_PAGE_SIZE = 10;
 
     @Transactional(readOnly = true)
     public OrderStatisticsResponse getOrderOverview(LocalDate from, LocalDate to) {
@@ -373,7 +372,7 @@ public class OrderService {
             LocalDate createdAt,
             OrderStatus orderStatus,
             PaymentStatus paymentStatus,
-            int page
+            int page, int size
     ) {
         Specification<Order> specification = (root, query, criteriaBuilder) -> {
             List<jakarta.persistence.criteria.Predicate> predicates = new ArrayList<>();
@@ -402,7 +401,7 @@ public class OrderService {
 
         return orderRepository.findAll(
                         specification,
-                        PageRequest.of(page, ORDER_PAGE_SIZE, Sort.by(Sort.Direction.DESC, "createdAt")))
+                        PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")))
                 .map(this::toEnrichedOrderResponse);
     }
 
