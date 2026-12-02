@@ -163,7 +163,15 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
     @Query("""
             select r from ReturnRequest r
             left join r.slaTracking sla
-            where (:status is null or r.status = :status)
+            where (
+                    :status is null
+                    or r.status = :status
+                    or (
+                        :status = iuh.fit.fashionwebsite.enums.ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK
+                        and r.status = iuh.fit.fashionwebsite.enums.ReturnRequestStatus.REFUNDED
+                        and r.completedAt is null
+                    )
+                  )
               and (:orderCode is null or lower(r.order.orderCode) like lower(concat('%', :orderCode, '%')))
               and (:isOverdue is null or coalesce(sla.isOverdue, false) = :isOverdue)
             """)

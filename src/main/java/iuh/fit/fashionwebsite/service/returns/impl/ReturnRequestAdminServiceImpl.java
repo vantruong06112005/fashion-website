@@ -269,6 +269,12 @@ public class ReturnRequestAdminServiceImpl implements ReturnRequestAdminService 
             String note = (saved.getReturnTrackingCode() != null && !saved.getReturnTrackingCode().isBlank())
                     ? baseNote + " Mã vận đơn chiều hoàn GHN: " + saved.getReturnTrackingCode() + "."
                     : baseNote;
+            if ("CHANGE_OF_MIND".equals(saved.getReason())
+                    && saved.getReturnShippingFee() != null
+                    && saved.getReturnShippingFee().signum() > 0) {
+                note = note + " Phí vận chuyển chiều hoàn dự kiến: "
+                        + saved.getReturnShippingFee().stripTrailingZeros().toPlainString() + " VND.";
+            }
             publishStatusEvent(saved, "APPROVED", note, now);
             return returnRequestMapper.toReturnRequestResponse(saved);
         });

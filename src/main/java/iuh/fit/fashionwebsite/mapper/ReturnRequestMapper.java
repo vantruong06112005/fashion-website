@@ -165,6 +165,9 @@ public interface ReturnRequestMapper {
     @Mapping(target = "rejectionReason", expression = "java(resolveRejectionReason(returnRequest))")
     @Mapping(target = "generalInspectionNote", expression = "java(resolveGeneralInspectionNote(returnRequest))")
     @Mapping(target = "refundVietQrUrl", expression = "java(buildRefundVietQrUrl(returnRequest))")
+    @Mapping(target = "holdingRejectedItems", expression = "java(resolveHoldingRejectedItems(returnRequest))")
+    @Mapping(target = "followUpStatus", expression = "java(resolveFollowUpStatus(returnRequest))")
+    @Mapping(target = "followUpStatusDisplayName", expression = "java(resolveFollowUpStatusDisplayName(returnRequest))")
     ReturnRequestResponse toReturnRequestResponse(ReturnRequest returnRequest);
 
     /**
@@ -203,6 +206,39 @@ public interface ReturnRequestMapper {
             return null;
         }
         return returnRequest.getRejectionReason();
+    }
+
+    /**
+     * Xác định phiếu đang còn giữ hàng không đạt chuẩn tại kho (đã hoàn tiền phần hợp lệ hoặc đã từ chối sau khi nhận hàng về kho nhưng chưa đóng hoàn tất).
+     */
+    default Boolean resolveHoldingRejectedItems(ReturnRequest returnRequest) {
+        if (returnRequest == null || returnRequest.getCompletedAt() != null) {
+            return false;
+        }
+        return returnRequest.getStatus() == ReturnRequestStatus.REFUNDED
+                || (returnRequest.getStatus() == ReturnRequestStatus.REJECTED && returnRequest.getReceivedAt() != null);
+    }
+
+    /**
+     * Trả về trạng thái theo dõi song song {@code WAITING_CUSTOMER_FEEDBACK} khi phiếu đang chờ khách phản hồi hoặc đang giữ hàng bị từ chối chưa đóng hồ sơ.
+     */
+    default ReturnRequestStatus resolveFollowUpStatus(ReturnRequest returnRequest) {
+        if (returnRequest == null) {
+            return null;
+        }
+        if (returnRequest.getStatus() == ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK
+                || Boolean.TRUE.equals(resolveHoldingRejectedItems(returnRequest))) {
+            return ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK;
+        }
+        return null;
+    }
+
+    /**
+     * Trả về tên hiển thị tiếng Việt của {@code followUpStatus} nếu phiếu đang có đầu việc theo dõi phản hồi khách hàng.
+     */
+    default String resolveFollowUpStatusDisplayName(ReturnRequest returnRequest) {
+        ReturnRequestStatus followUpStatus = resolveFollowUpStatus(returnRequest);
+        return followUpStatus == null ? null : followUpStatus.getDisplayName();
     }
 
     /**

@@ -51,7 +51,7 @@ Mọi hoạt động xử lý sau bán hàng tại hệ thống đều tuân th�
    - Khách hàng có quyền trả một món hoặc nhiều món trong cùng một đơn hàng.
    - Khách hàng có thể gửi yêu cầu trả món hàng tiếp theo trong khi yêu cầu trước đó vẫn đang trong quá trình xử lý, miễn là vẫn còn trong thời hạn 7 ngày quy định.
    - Với từng món trong đơn, **số lượng đã trả thành công cộng số lượng đang yêu cầu trả không được vượt số lượng đã mua**.
-   - Khi yêu cầu bị hủy hoặc từ chối, phần số lượng chưa được nhận trả trong yêu cầu đó được tính lại vào số lượng có thể yêu cầu trả, miễn còn trong hạn. Với yêu cầu nhận trả một phần, chỉ giải phóng phần bị từ chối, không tính lại phần đã nhận trả thành công.
+   - Khi yêu cầu bị hủy hoặc từ chối, phần số lượng chưa được nhận trả trong yêu cầu đó được tính lại vào số lượng có thể yêu cầu trả, miễn còn trong hạn. Với yêu cầu nhận trả một phần, trong thời gian chờ khách xác nhận phương án hoặc chờ hoàn tiền, hệ thống vẫn tạm giữ toàn bộ số lượng khách đã đăng ký ban đầu; phần số lượng bị từ chối được giải phóng ngay khi phiếu chuyển sang trạng thái đã hoàn tiền cho phần đạt chuẩn (không tính lại phần đã nhận trả thành công).
 
 **Ví dụ mua 3 chiếc áo giống nhau:**
 
@@ -211,14 +211,14 @@ Khách hàng mua một chiếc áo khoác giá 200.000 đồng và một chiếc
 
 #### Quy tắc làm tròn số tiền lẻ (Đến từng đồng Việt Nam):
 - Tính tiền giảm và tiền thực trả theo tỷ lệ đã nêu trước, rồi mới xử lý phần lẻ đến từng đồng. Chỉ chia đều trước khi làm tròn khi các chiếc có cùng giá trị; không chia đều cho các món khác giá.
-- Lưu số tiền thực trả đến từng chiếc ngay lúc mua. Nếu tiền thực trả chia cho các chiếc có phần lẻ, lấy số đồng nguyên trước rồi đưa phần dư vào chiếc cuối trong nhóm chia. Tổng tiền ghi nhận cho các chiếc phải bằng đúng tiền hàng khách đã trả sau giảm giá, không gồm phí giao hàng.
-- Tiền giảm đã chia cho các món cũng phải cộng lại đúng bằng tiền giảm toàn đơn. Không tính lại giảm giá hoặc chia lại tiền khi khách gửi yêu cầu trả ở các lần sau.
+- Hệ thống lưu thành tiền dòng sản phẩm và tổng giảm giá toàn đơn trên đơn hàng gốc lúc mua; khi phát sinh yêu cầu trả hàng, hệ thống tự động tính phân bổ tỷ lệ nhất quán đến từng đồng Việt Nam và chia thành giá trị từng chiếc (lấy số đồng nguyên trước rồi đưa phần dư vào chiếc cuối trong nhóm chia). Tổng tiền ghi nhận cho các chiếc luôn bằng đúng tiền hàng khách đã trả sau giảm giá, không gồm phí giao hàng.
+- Tiền giảm đã chia cho các món cũng cộng lại đúng bằng tiền giảm toàn đơn. Không tính lại giảm giá hoặc chia lại tiền khi khách gửi yêu cầu trả ở các lần sau.
 - *Ví dụ:* 3 chiếc áo giống nhau có tổng thanh toán sau giảm giá là 100.000 đồng (100.000 chia 3 = 33.333,33 đồng). 
   - Chiếc thứ nhất: ghi nhận **33.333 đồng**.
   - Chiếc thứ hai: ghi nhận **33.333 đồng**.
   - Chiếc thứ ba: ghi nhận **33.334 đồng**.
   - Khách trả chiếc nào thì nhận lại chính xác số tiền đã ghi nhận của chiếc đó.
-  - Nếu ba chiếc nằm trong một dòng mua số lượng 3, hệ thống vẫn phải lưu được phần tiền của từng chiếc và phần đã hoàn để không dùng lại cùng khoản tiền ở lần trả sau.
+  - Nếu ba chiếc nằm trong một dòng mua số lượng 3, khi có nhiều lần trả liên tiếp hệ thống vẫn đối chiếu tổng số lượng và phần tiền đã ghi nhận cho từng chiếc ở các phiếu trước để không dùng lại cùng khoản tiền ở lần trả sau.
 
 ---
 
@@ -289,13 +289,13 @@ Quy trình chuẩn gồm 6 bước thực hiện mạch lạc và chặt chẽ:
    - Kiểm tra theo đúng lý do trả tại Phần II. Đổi ý cần đáp ứng điều kiện hàng còn mới. Hàng lỗi/giao sai phải đối chiếu lỗi hoặc sai lệch khách báo; không dùng chính lỗi đã xác nhận, ví dụ bung đường may, làm lý do từ chối nhận trả.
 - **Kế thừa phí vận chuyển chiều hoàn khi kiểm định:** Khi nhân viên cập nhật kết quả kiểm định, nếu **không nhập đè mức phí mới** thì hệ thống **tự động giữ nguyên mức phí vận chuyển chiều hoàn đã ghi nhận từ GHN ở Bước 2** (đối với đơn Đổi ý; còn đơn Hàng lỗi / Giao sai hoặc bỏ qua GHN giữ `0 đồng`). Nếu cân nặng thực tế có chênh lệch, nhân viên vẫn có thể nhập số phí mới để điều chỉnh.
 - Cập nhật kết quả kiểm định chính thức lên hệ thống.
-- **Đã chốt hạn gửi kết quả và yêu cầu bổ sung:** sau khi có kết quả kiểm hàng, chậm nhất **17:00 ngày làm việc kế tiếp**, shop phải gửi khách kết quả, số tiền hoàn và yêu cầu cung cấp thông tin còn thiếu. Nếu chỉ nhận trả một phần thì gửi rõ món nào được nhận và số tiền để khách xác nhận. Đây là hạn shop gửi thông tin, khác với hạn hai ngày để thực hiện hoàn khi đã đủ điều kiện.
+- **Tự động gửi kết quả và phương án xử lý ngay khi kiểm hàng:** Khi nhân viên kho lưu kết quả kiểm định chất lượng, hệ thống tự động phát thông báo kết quả, số tiền hoàn và phương án xử lý cho khách hàng ngay lập tức và đồng thời ghi nhận thời điểm đã gửi thông báo (làm mốc bắt đầu đếm 3 ngày làm việc / 30 ngày lịch chờ khách phản hồi nếu cần xác nhận). Riêng quy tắc kiểm tra hạn **17:00 ngày làm việc kế tiếp** vẫn được duy trì như chốt bảo vệ dự phòng nếu phát sinh bản ghi đã kiểm hàng nhưng chưa ghi nhận thời điểm gửi kết quả.
 - **Lưu ý khi cửa hàng trễ hạn:** Nếu quá 2 ngày làm việc chưa kiểm tra xong, hệ thống tự cảnh báo quá hạn. Nhân viên nhập lý do và ngày dự kiến có kết quả để hệ thống gửi thông báo cho khách, xác nhận hàng đã về kho nhưng đang chậm kiểm tra; tuyệt đối không tự động hoàn tiền khi chưa kiểm định xong (chi tiết tại Mục 6 - Phần V).
 
 ### BƯỚC 5: Thực hiện hoàn tiền thật cho khách hàng
 - **Thời gian thực hiện:** Shop có tối đa **2 ngày làm việc** để thực hiện hoàn sau khi hàng kiểm tra hợp lệ và có đủ thông tin để chuyển tiền theo phương thức áp dụng. Nếu chỉ nhận trả một phần, cần thêm khách xác nhận phần hàng và số tiền hoàn.
 - **Trường hợp chỉ chấp nhận trả một phần:** Shop gửi kết quả từng món và số tiền được hoàn cho khách xác nhận. Chờ khách theo Mục 4 - Phần V. Phần tiền đã hoàn và phần hàng chưa giải quyết phải được theo dõi riêng; không tự coi cả phiếu đã kết thúc chỉ vì đã chuyển tiền cho một món.
-- **Không đẩy lỗi chậm của shop sang khách:** Shop phải gửi yêu cầu bổ sung thông tin hoặc phương án trả một phần cho khách. Nếu shop chưa hỏi tài khoản, chưa gửi số tiền cần xác nhận hoặc đã nhận thông tin nhưng nhập lên hệ thống chậm, không được ghi là khách chậm cung cấp. Lưu thời điểm thông báo, khách phản hồi và đủ điều kiện thực hiện hoàn để kiểm tra việc chậm ở đâu. Cách hiểu đơn giản và ví dụ tại Mục 6C - Phần V.
+- **Không đẩy lỗi chậm của shop sang khách:** Shop phải chủ động gửi kết quả kiểm định hoặc phương án trả một phần/đổi ý để khách xác nhận. Nếu shop chưa gửi số tiền cần xác nhận hoặc đã nhận phản hồi nhưng cập nhật lên hệ thống chậm, không được ghi là khách chậm phản hồi. Lưu thời điểm thông báo, khách phản hồi và đủ điều kiện thực hiện hoàn để kiểm tra việc chậm ở đâu. Cách hiểu đơn giản và ví dụ tại Mục 6C - Phần V.
 - **Hình thức hoàn trả (Đã chốt áp dụng thống nhất):**
    - Mọi giao dịch hoàn tiền (bao gồm cả đơn thanh toán khi nhận hàng COD và đơn thanh toán trực tuyến như VNPay) đều thực hiện **chuyển khoản ngân hàng ngoài hệ thống về tài khoản ngân hàng do khách hàng cung cấp và xác nhận**. Không tự thêm điều kiện tài khoản phải đứng cùng tên người đặt hàng khi nhóm chưa chốt điều kiện đó.
    - Khi phiếu đủ điều kiện chờ hoàn tiền, hệ thống tự động tạo sẵn **mã VietQR** (điền sẵn ngân hàng, số tài khoản, đúng số tiền hoàn và nội dung mặc định `shop FashionWeb gui tien hoan cho don hang <orderCode>`) để kế toán quét chuyển khoản nhanh, hạn chế tối đa nhập sai thông tin.
@@ -420,14 +420,14 @@ Tính từ lúc có đủ các điều kiện áp dụng, không tính lại t�
 
 | Ví dụ | Mốc bắt đầu tính hạn hoàn |
 | :--- | :--- |
-| Shop kiểm áo đạt hôm thứ Hai; tài khoản đã có sẵn | Từ lúc kiểm đạt hôm thứ Hai |
-| Shop kiểm áo đạt hôm thứ Hai, đã hỏi tài khoản; đến thứ Tư khách mới cung cấp đủ | Từ lúc nhận đủ tài khoản hôm thứ Tư |
-| Shop nhận trả một trong hai áo; đã có tài khoản; thứ Năm khách mới xác nhận số tiền shop đã thông báo | Từ lúc khách xác nhận hôm thứ Năm |
+| Shop kiểm áo đạt 100% hôm thứ Hai (tài khoản đã nhập từ Bước 1) | Từ lúc kiểm đạt hôm thứ Hai |
+| Shop nhận trả một trong hai áo hôm thứ Hai, đã gửi phương án; đến thứ Tư khách mới xác nhận đồng ý | Từ lúc khách xác nhận hôm thứ Tư |
+| Shop đề xuất chuyển diện Đổi ý hôm thứ Hai; thứ Năm khách mới xác nhận số tiền hoàn sau trừ phí | Từ lúc khách xác nhận hôm thứ Năm |
 
 **Phân biệt chờ khách với shop làm chậm:**
 
-- Shop đã hỏi và đang đợi khách cung cấp tài khoản/xác nhận phương án: chưa bắt đầu hạn chuyển tiền khi còn thiếu điều kiện đó; tiếp tục nhắc và theo dõi khách phản hồi.
-- Shop chưa hỏi tài khoản hoặc chưa gửi phương án để khách xem: đây là việc shop chưa làm, không được ghi là khách chậm phản hồi để che việc shop chậm xử lý.
+- Shop đã gửi phương án và đang đợi khách xác nhận: chưa bắt đầu hạn chuyển tiền khi còn thiếu sự xác nhận của khách; tiếp tục nhắc và theo dõi khách phản hồi.
+- Shop chưa gửi phương án kiểm định để khách xem: đây là việc shop chưa làm, không được ghi là khách chậm phản hồi để che việc shop chậm xử lý.
 - Khách đã cung cấp đủ nhưng nhân viên nhập vào hệ thống muộn: dùng thời điểm thực tế nhận đủ thông tin, không dùng thời điểm nhập muộn để dời hạn.
 - Đủ điều kiện rồi mà quá hai ngày làm việc shop vẫn chưa thực hiện hoàn: ghi shop quá hạn, thông báo lý do và ngày dự kiến. Không hủy yêu cầu hoặc bắt khách gửi lại.
 
@@ -445,7 +445,7 @@ Tính từ lúc có đủ các điều kiện áp dụng, không tính lại t�
 | Nhận việc lúc 16:00 hoặc 20:00 thứ Sáu | Thứ Hai và thứ Ba | 17:00 thứ Ba |
 | Nhận việc vào Chủ nhật | Thứ Hai và thứ Ba | 17:00 thứ Ba |
 
-Hạn **một ngày làm việc để gửi kết quả/yêu cầu bổ sung** ở Bước 4 kết thúc lúc 17:00 ngày làm việc kế tiếp. Ví dụ kiểm hàng xong thứ Hai thì shop phải gửi chậm nhất 17:00 thứ Ba. Nếu gửi muộn, ghi shop chậm bước này; không đợi đến lúc đủ thông tin chuyển tiền mới bắt đầu theo dõi mọi chậm trễ.
+Trên hệ thống hiện tại, ngay khi nhân viên kho lưu kết quả kiểm định, hệ thống tự động phát thông báo và ghi nhận thời điểm gửi kết quả cho khách; tuy nhiên bộ đếm kiểm tra hạn **17:00 ngày làm việc kế tiếp** vẫn được giữ làm chốt bảo vệ dự phòng nếu có bản ghi đã kiểm xong nhưng chưa ghi nhận thời điểm gửi kết quả.
 
 Hạn bảy ngày tạo yêu cầu, bảy ngày bàn giao và ba ngày gia hạn vẫn là ngày theo lịch, có cả thứ Bảy, Chủ nhật và ngày lễ; không đổi thành ngày làm việc. Các hạn dùng **ngày làm việc** thì bỏ qua lịch nghỉ lễ tại mục E dưới đây.
 
@@ -461,7 +461,7 @@ Hạn bảy ngày tạo yêu cầu, bảy ngày bàn giao và ba ngày gia hạn
 | Quốc khánh | 2 ngày: **02/09 dương lịch và 1 ngày liền trước hoặc liền sau**, theo lịch áp dụng hằng năm |
 | Ngày Văn hóa Việt Nam | 1 ngày: **24/11 dương lịch** |
 
-Khi tính ngày làm việc, bỏ qua các ngày lễ trên, thứ Bảy, Chủ nhật và ngày nghỉ bù theo lịch áp dụng. Ngày âm lịch và lịch nghỉ cụ thể được cập nhật hằng năm; không cố định theo ngày dương lịch của một năm riêng. Hạn 7 ngày và gia hạn 3 ngày tính theo ngày lịch vẫn bao gồm ngày lễ.
+Khi tính ngày làm việc, hệ thống tự động bỏ qua thứ Bảy, Chủ nhật và 6 ngày lễ mặc định hằng năm (01/01, 30/04, 01/05, 02/09, 24/11 và Giỗ Tổ Hùng Vương 10/03 Âm lịch); riêng 5 ngày Tết Âm lịch, ngày nghỉ liền kề Quốc khánh và ngày nghỉ bù được quản trị viên cấu hình động theo từng năm trong chức năng quản lý ngày lễ (dữ liệu mẫu mặc định đã nhập sẵn cho năm 2026). Hạn 7 ngày và gia hạn 3 ngày tính theo ngày lịch vẫn bao gồm ngày lễ.
 
 ---
 
@@ -506,7 +506,7 @@ Với phiếu nhận trả một phần, ghi kết quả từng món, kết qu�
 | **14** | 3 chiếc áo giống nhau có tổng tiền thanh toán sau giảm giá là 100.000 đồng. | Giá trị hoàn chia thành 33.333 đ, 33.333 đ và 33.334 đ. Tổng tiền hoàn nếu trả cả 3 chiếc không bao giờ vượt quá 100.000 đồng. |
 | **15** | Sản phẩm trị giá 25.000 đồng nhưng phí ship thu gom chiều về là 35.000 đồng (khách đổi ý). | Dừng lại liên hệ khách trao đổi phương án; **tuyệt đối không tạo số tiền hoàn âm** (-10.000 đồng). |
 | **16** | Bưu tá không đến lấy hàng theo lịch hẹn do lỗi bên vận chuyển (mưa bão, quá tải bưu cục). | Sau khi xác nhận bưu cục trễ hẹn, tự động gia hạn thêm 3 ngày và đặt lại chuyến; tuyệt đối không đóng yêu cầu của khách. |
-| **17** | Hết thời hạn 7 ngày bàn giao hàng mà chưa thấy bưu phẩm gửi đi. | Nhân viên kiểm tra lịch sử nhắc nhở và tình trạng lịch hẹn với shipper trước khi chính thức đóng yêu cầu. |
+| **17** | Hết thời hạn 7 ngày bàn giao hàng mà chưa thấy bưu phẩm gửi đi. | Hệ thống cung cấp sẵn dấu mốc đã gửi nhắc nhở trước hạn 24 giờ và nhật ký liên hệ trên hồ sơ để nhân viên kiểm tra, đối chiếu tình trạng lịch hẹn với shipper trước khi bấm đóng yêu cầu quá hạn bàn giao. |
 | **18** | Khách báo lỗi nhưng kho kiểm tra không thấy lỗi vải như mô tả. | Chụp ảnh đối chứng gửi khách giải thích rõ; chỉ chuyển sang diện đổi ý có trừ phí ship nếu khách đồng ý rõ ràng qua ứng dụng/tin nhắn CSKH. |
 | **19** | Khách đồng ý đổi ý sau khi xác nhận hàng không có lỗi, áo còn mới nguyên mác. | Lưu lại xác nhận của khách, tính toán cước ship trừ vào tiền hoàn, giữ nguyên ngày tạo yêu cầu ban đầu để xét hạn. |
 | **20** | Khách không phản hồi thông báo kiểm tra hàng sau 3 ngày làm việc. | Gửi tin nhắn nhắc nhở và gọi điện thoại trực tiếp; nếu vẫn chưa liên lạc được thì đổi trạng thái "Chờ khách phản hồi" và lưu giữ hàng an toàn riêng biệt. |
@@ -515,12 +515,12 @@ Với phiếu nhận trả một phần, ghi kết quả từng món, kết qu�
 | **23** | Cửa hàng chậm kiểm tra hàng tại kho quá 2 ngày làm việc sau khi đã nhận kiện hàng. | Hệ thống tự gắn cờ "Cửa hàng xử lý quá hạn", cảnh báo quản lý. Nhân viên nhập lý do và ngày dự kiến để hệ thống báo khách; tuyệt đối không tự ý hoàn tiền khi chưa kiểm tra. |
 | **24** | Đủ điều kiện thực hiện hoàn tại Bước 5 nhưng shop quá 2 ngày làm việc vẫn chưa thực hiện hoàn. | Cảnh báo quá hạn; nhân viên ghi lý do và ngày dự kiến để báo khách. Không bắt khách làm lại thủ tục. Nếu đã gửi lệnh đúng hạn mà ngân hàng còn xử lý thì theo dõi kết quả riêng, không tự ghi Đã hoàn tiền hoặc chuyển lặp. |
 | **25** | Nhân viên muốn tự ý chỉnh sửa mốc thời gian hạn cam kết ban đầu để không bị ghi nhận trễ hạn. | Hệ thống khóa quyền chỉnh sửa mốc hạn ban đầu, bảo toàn nguyên vẹn lịch sử chậm trễ để quản lý đối soát và đánh giá chất lượng phục vụ. |
-| **26** | Shop chưa hỏi tài khoản hoặc chưa gửi phương án trả một phần rồi ghi đang chờ khách. | Không được quy việc shop chưa làm thành khách chậm phản hồi; lưu các mốc thông báo và phản hồi thực tế. |
+| **26** | Shop chưa gửi phương án trả một phần/đổi ý rồi ghi đang chờ khách. | Không được quy việc shop chưa làm thành khách chậm phản hồi; lưu các mốc thông báo và phản hồi thực tế. |
 | **27** | Mua 3 áo, đã trả thành công 1, đang yêu cầu trả 1 và xin trả thêm 2. | Từ chối yêu cầu thêm 2; chỉ còn 1 chiếc có thể xin trả trong hạn. |
 | **28** | Một áo đã hoàn tiền nhưng áo không hợp lệ trong cùng phiếu vẫn chưa gửi lại khách. | Ghi khoản hoàn thành công riêng, tiếp tục theo dõi áo còn lại; không kết thúc toàn bộ phiếu. |
 | **29** | Nhận việc lúc 16:00 thứ Sáu, thứ Hai và thứ Ba không phải ngày lễ. | Hạn hai ngày làm việc kết thúc 17:00 thứ Ba; không tính thứ Sáu là ngày thứ nhất. |
 | **30** | Hạn bàn giao ngày 10 nhưng ngày 12 shop mới xác nhận lỗi shipper cần gia hạn. | Hạn mới là mốc xác nhận ngày 12 cộng 3 ngày theo lịch, không dùng hạn đã hết để chỉ cho khách còn một ngày. |
-| **31** | Kiểm hàng xong thứ Hai và cần khách bổ sung tài khoản. | Shop gửi kết quả và yêu cầu bổ sung chậm nhất 17:00 ngày làm việc kế tiếp. Gửi muộn phải ghi shop chậm bước gửi, không đổ cho khách. |
+| **31** | Kiểm hàng xong và cần khách xác nhận phương án trả một phần/đổi ý. | Hệ thống tự động gửi kết quả và phương án xác nhận cho khách ngay khi lưu kết quả kiểm hàng; nếu phát sinh bản ghi đã kiểm nhưng chưa gửi thông báo quá 17:00 ngày làm việc kế tiếp, hệ thống gắn cờ cảnh báo shop chậm bước gửi. |
 | **32** | Khách tải ảnh quá 5 MB, quá 5 ảnh hoặc không thuộc định dạng đã chọn. | Báo rõ giới hạn và cho khách chọn lại; không ghi ảnh tải thành công khi tải lỗi. |
 | **33** | Yêu cầu giải quyết xong cả hàng và tiền ngày 25/10/2026. | Ghi mốc kết thúc; đủ 5 năm vào thời điểm tương ứng ngày 25/10/2031 thì xóa hồ sơ trả hàng và dữ liệu riêng của phiếu theo phạm vi đã chốt. |
 | **34** | Tiền của một món đã hoàn nhưng còn món khác đang giữ chờ khách phản hồi. | Chưa ghi toàn bộ yêu cầu giải quyết xong, chưa bắt đầu tính 5 năm lưu lịch sử. |
