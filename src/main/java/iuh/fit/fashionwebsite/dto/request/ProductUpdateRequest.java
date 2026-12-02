@@ -3,6 +3,10 @@ package iuh.fit.fashionwebsite.dto.request;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Size;
 import lombok.*;
+import iuh.fit.fashionwebsite.dto.ProductSizeRange;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import java.util.List;
 
 import java.math.BigDecimal;
 
@@ -20,6 +24,9 @@ public class ProductUpdateRequest {
     private String slug;
 
     private String description;
+
+    @Size(max = 30)
+    private List<@NotNull @Valid ProductSizeRange> sizeGuide;
 
     @DecimalMin(value = "0.0", inclusive = false, message = "Base price must be greater than 0")
     private BigDecimal basePrice;

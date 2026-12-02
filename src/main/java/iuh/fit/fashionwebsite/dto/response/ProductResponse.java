@@ -1,6 +1,7 @@
 package iuh.fit.fashionwebsite.dto.response;
 
 import lombok.*;
+import iuh.fit.fashionwebsite.dto.ProductSizeRange;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -13,6 +14,8 @@ public class ProductResponse {
     private String name;
     private String slug;
     private String description;
+
+    private List<ProductSizeRange> sizeGuide;
     private BigDecimal basePrice;
     private BigDecimal averageRating;
     private Integer reviewCount;

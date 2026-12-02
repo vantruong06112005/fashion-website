@@ -10,6 +10,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.*;
+import iuh.fit.fashionwebsite.dto.ProductSizeRange;
+
 
 import java.math.BigDecimal;
 
@@ -29,6 +31,9 @@ public class ProductCreationRequest {
     private String slug;
 
     private String description;
+
+    @Size(max = 30)
+    private List<@NotNull @Valid ProductSizeRange> sizeGuide;
 
     // [Khang] VALIDATION THÊM SẢN PHẨM - giá gốc bắt buộc và > 0
     @NotNull(message = "Base price is required")
