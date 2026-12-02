@@ -548,12 +548,8 @@ public class OrderService {
             throw new AppException("The selected payment method is not supported for checkout.");
         }
 
-        // Get cart items from the user's cart
-        if (user.getCart() == null || user.getCart().getItems().isEmpty()) {
-            throw new AppException(ErrorCode.CART_ITEM_NOT_FOUND);
-        }
-        // Get subtotal
-        List<CartItem> cartItems = user.getCart().getItems();
+        // Chỉ lấy các dòng giỏ hàng được chọn để mua (không chọn id nào thì mua toàn bộ giỏ)
+        List<CartItem> cartItems = cartService.selectItems(user, request.getCartItemIds());
         Map<Long, BigDecimal> pricedItemTotals = new HashMap<>();
         Map<Long, BigDecimal> pricedItemUnitPrices = new HashMap<>();
         BigDecimal originalSubtotal = BigDecimal.ZERO;
@@ -721,7 +717,8 @@ public class OrderService {
             paymentTransactionRepository.save(paymentTransaction);
         } else {
             paymentTransactionRepository.save(paymentTransaction);
-            cartService.clear();
+            cartService.removePurchasedItems(
+                    cartItems.stream().map(CartItem::getId).toList());
         }
 
         // Chỉ áp dụng và trừ lượt Voucher khi Voucher là nguồn giảm giá cao hơn được chọn

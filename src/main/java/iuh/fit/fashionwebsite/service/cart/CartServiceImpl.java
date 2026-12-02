@@ -103,6 +103,41 @@ public class CartServiceImpl implements CartService {
                 .orElseGet(this::emptyCart);
     }
 
+    @Transactional
+    public void removePurchasedItems(java.util.Collection<Long> itemIds) {
+        if (itemIds == null || itemIds.isEmpty()) {
+            return;
+        }
+        User user = userService.getCurrentUserEntity();
+        Cart cart = getCart(user.getId());
+        for (Long itemId : itemIds) {
+            cartItemRepository.findByIdAndCartId(itemId, cart.getId()).ifPresent(item -> {
+                cart.getItems().removeIf(existing -> existing.getId().equals(item.getId()));
+                cartItemRepository.delete(item);
+            });
+        }
+        cartItemRepository.flush();
+    }
+
+    // Lấy các dòng giỏ được chọn để mua; không truyền id thì lấy toàn bộ giỏ
+    public java.util.List<CartItem> selectItems(User user, java.util.Collection<Long> itemIds) {
+        if (user.getCart() == null || user.getCart().getItems().isEmpty()) {
+            throw new AppException(ErrorCode.CART_ITEM_NOT_FOUND);
+        }
+        java.util.List<CartItem> all = user.getCart().getItems();
+        if (itemIds == null || itemIds.isEmpty()) {
+            return new java.util.ArrayList<>(all);
+        }
+        java.util.Set<Long> wanted = new java.util.HashSet<>(itemIds);
+        java.util.List<CartItem> selected = all.stream()
+                .filter(item -> wanted.contains(item.getId()))
+                .collect(java.util.stream.Collectors.toList());
+        if (selected.size() != wanted.size()) {
+            throw new AppException(ErrorCode.CART_ITEM_NOT_FOUND);
+        }
+        return selected;
+    }
+
     // Ghi hành vi giỏ hàng; lỗi theo dõi không được làm hỏng nghiệp vụ giỏ hàng
     private void trackBehavior(Long userId, ProductVariant variant, BehaviorType type) {
         try {

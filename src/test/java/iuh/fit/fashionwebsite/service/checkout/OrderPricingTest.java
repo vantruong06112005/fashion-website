@@ -56,6 +56,7 @@ class OrderPricingTest {
         user.setCart(Cart.builder().items(List.of(item)).build());
         var request = OrderCreationRequest.builder().userAddressId(4L).paymentMethodId(5L).build();
         when(users.getCurrentUserEntity()).thenReturn(user);
+        when(cartService.selectItems(any(), any())).thenReturn(List.of(item));
         when(addresses.findByIdAndUserId(4L, 1L)).thenReturn(Optional.of(new UserAddress()));
         when(methods.findById(5L)).thenReturn(Optional.of(PaymentMethod.builder()
                 .code("FWDEMO1_COD").isActive(true).build()));
