@@ -155,6 +155,40 @@ class ProductStatisticsIntegrationTest {
         assertThrows(IllegalArgumentException.class, () -> service.getStatistics(0));
     }
 
+    @Test
+    void ranksBothPeriodsBeforeLimitingAndIncludesProductsSoldInOnlyOnePeriod() {
+        var first = product("New leader", true, null);
+        var second = product("Previous leader", true, null);
+        var third = product("Previous only", true, null);
+        var fourth = product("Current only", true, null);
+        var delivered = iuh.fit.fashionwebsite.enums.OrderStatus.DELIVERED;
+        delivery(first, 20, 1, delivered);
+        delivery(first, 3, 9, delivered);
+        delivery(second, 10, 1, delivered);
+        delivery(second, 15, 9, delivered);
+        delivery(third, 12, 9, delivered);
+        delivery(fourth, 10, 1, delivered);
+        em.flush();
+
+        var top = service.getStatistics(7, 2, null, null).insights();
+        var currentLeader = top.bestSellers().getFirst();
+        assertEquals(first.getId(), currentLeader.productId());
+        assertEquals(1L, currentLeader.currentRank());
+        assertEquals(3L, currentLeader.previousRank());
+        assertEquals(second.getId(), top.bestSellers().get(1).productId());
+
+        var previousLeader = top.previousBestSellers().getFirst();
+        assertEquals(second.getId(), previousLeader.productId());
+        assertEquals(1L, previousLeader.previousRank());
+        assertEquals(2L, previousLeader.currentRank());
+        assertEquals(third.getId(), top.previousBestSellers().get(1).productId());
+        assertNull(top.previousBestSellers().get(1).currentRank());
+
+        var full = service.getStatistics(7, 3, null, null).insights();
+        assertEquals(fourth.getId(), full.bestSellers().get(2).productId());
+        assertNull(full.bestSellers().get(2).previousRank());
+    }
+
     private Order delivery(Product product, int quantity, int daysAgo, iuh.fit.fashionwebsite.enums.OrderStatus status) {
         var variant = ProductVariant.builder().product(product).color("Đen").size("M").price(BigDecimal.TEN).stockQuantity(20).isActive(true).build();
         em.persist(variant);
