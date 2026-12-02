@@ -25,11 +25,11 @@ Việc biết ID không thay thế kiểm tra quyền sở hữu tại service.
 
 ## Hàng mới về
 
-`GET /api/v1/products/new?days=30` mặc định 30 ngày, giới hạn days từ 1 đến 365.
+`GET /api/v1/products/new?days=60` mặc định 60 ngày, giới hạn days từ 1 đến 365.
 Dựa trên `createdAt`, lấy từ hiện tại trừ days đến hiện tại (không lấy ngày tạo trong tương lai).
 Chỉ lấy sản phẩm/danh mục đang hoạt động, không xóa mềm, kể cả khi caller là STAFF/ADMIN.
 Mặc định mới nhất trước, có ID làm thứ tự phụ. Hỗ trợ cùng tham số lọc/sắp xếp của GET /products.
 GET /products cũng hỗ trợ `newWithinDays` để kết hợp bộ lọc.
 
-Frontend `tag=new` gọi endpoint này với days=30. Đây là quyết định mặc định vì tài liệu góp ý chưa chốt số ngày;
+Frontend `tag=new` gọi endpoint này với days=60;
 không đánh đồng "hàng mới" với toàn bộ danh sách chỉ được sắp xếp theo thời gian.
