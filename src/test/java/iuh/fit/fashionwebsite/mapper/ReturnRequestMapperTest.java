@@ -320,6 +320,31 @@ class ReturnRequestMapperTest {
     }
 
     /**
+     * Kiểm thử hiển thị song song {@code holdingRejectedItems} và {@code followUpStatus}
+     * khi phiếu đã hoàn tiền một phần ({@code REFUNDED}) nhưng vẫn còn hàng giữ tại kho ({@code completedAt == null}).
+     */
+    @Test
+    void responseShowsParallelWaitingCustomerFeedbackWhenPartialRefundHoldsRejectedItems() {
+        var partialRefundHolding = ReturnRequest.builder()
+                .id(21L)
+                .returnCode("RT-HOLD-01")
+                .status(ReturnRequestStatus.REFUNDED)
+                .completedAt(null)
+                .build();
+
+        var holdingResponse = mapper.toReturnRequestResponse(partialRefundHolding);
+        assertTrue(Boolean.TRUE.equals(holdingResponse.getHoldingRejectedItems()));
+        assertEquals(ReturnRequestStatus.WAITING_CUSTOMER_FEEDBACK, holdingResponse.getFollowUpStatus());
+        assertEquals("Chờ khách phản hồi", holdingResponse.getFollowUpStatusDisplayName());
+
+        partialRefundHolding.setCompletedAt(LocalDateTime.of(2026, 11, 30, 10, 0));
+        var closedResponse = mapper.toReturnRequestResponse(partialRefundHolding);
+        assertFalse(Boolean.TRUE.equals(closedResponse.getHoldingRejectedItems()));
+        assertNull(closedResponse.getFollowUpStatus());
+        assertNull(closedResponse.getFollowUpStatusDisplayName());
+    }
+
+    /**
      * Tạo đối tượng {@link ReturnRequestCreationRequest} mẫu hợp lệ dùng chung trong các test của mapper và validator.
      *
      * @return request tạo phiếu trả hàng hợp lệ với 1 sản phẩm số lượng 1
