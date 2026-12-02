@@ -24,7 +24,7 @@ public interface ProductMapper {
 
     default boolean isNewProduct(Product product) {
         var now = java.time.LocalDateTime.now();
-        return product.getCreatedAt() != null && !product.getCreatedAt().isBefore(now.minusDays(30))
+        return product.getCreatedAt() != null && !product.getCreatedAt().isBefore(now.minusDays(60))
                 && !product.getCreatedAt().isAfter(now);
     }
 

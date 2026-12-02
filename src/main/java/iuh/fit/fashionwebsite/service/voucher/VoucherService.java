@@ -39,6 +39,32 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+/**
+ * =========================================================================================
+ * SERVICE: QUẢN LÝ KHUYẾN MÃI & MÃ GIẢM GIÁ (VOUCHER & PROMOTION SERVICE)
+ * =========================================================================================
+ * 
+ * 1. MỤC ĐÍCH NGHIỆP VỤ:
+ *    - Quản lý toàn bộ vòng đời của mã giảm giá (Voucher Lifecycle): Tạo, cập nhật, xóa mềm, bật/tắt kích hoạt.
+ *    - Quản lý Ví Voucher cá nhân (Customer Voucher Wallet): Lưu mã vào ví (`UserVoucher`), kiểm tra hạn mức sử dụng.
+ *    - Chương trình Chào mừng khách mới (New Customer Acquisition): Tự động tặng voucher `WELCOME50K` cho tài khoản
+ *      chưa từng phát sinh đơn hàng, gửi thông báo đẩy Notification.
+ *    - Áp dụng mã khi đặt hàng (Checkout Promotion): Tính toán giảm giá theo % (kèm trần tối đa) hoặc số tiền cố định.
+ * 
+ * 2. THIẾT KẾ BẢO VỆ GIAO DỊCH & CHỐNG TRANH CHẤP DỮ LIỆU (CONCURRENCY CONTROL):
+ *    - Khóa bi quan (Pessimistic Write Lock): Sử dụng `@Lock(LockModeType.PESSIMISTIC_WRITE)` trong `findByCodeWithLock`
+ *      để khóa dòng dữ liệu của Voucher trong suốt Transaction Đặt hàng. Ngăn chặn triệt để tình trạng Race Condition
+ *      khi hàng trăm người cùng nhấn đặt hàng cho 1 mã sắp hết số lượng (chống Over-selling / Over-claiming).
+ *    - Cơ chế Giữ chỗ lượt dùng (Reserved Usage State): Khi đặt đơn VNPay, lượt dùng được ghi nhận ngay ở trạng thái
+ *      `PENDING_PAYMENT` để ngăn khách hàng mở nhiều tab trình duyệt để lạm dụng mã vượt quá `maxUsesPerUser`.
+ *    - Cơ chế Hoàn lượt dùng (Rollback Mechanism): Khi đơn hàng bị hủy hoặc giao dịch VNPay thất bại, hệ thống tự động
+ *      hoàn lại số lượng khả dụng (`decrementUsedQuantity`) và chuyển trạng thái lượt dùng sang `ROLLED_BACK`.
+ * 
+ * 3. TOÀN VẸN DỮ LIỆU (DATA INTEGRITY):
+ *    - Áp dụng Xóa mềm (Soft Delete): Thiết lập `deletedAt = now()` và `status = INACTIVE` thay vì xóa vật lý (Hard Delete),
+ *      đảm bảo không làm đứt gãy khóa ngoại tham chiếu từ các đơn hàng lịch sử trong bảng `voucher_usages`.
+ * =========================================================================================
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -64,10 +90,31 @@ public class VoucherService {
     private final NotificationService notificationService;
 
     /**
-     * 1. Validate và tính toán giảm giá tạm thời (Client gọi khi nhập code ở Giỏ hàng / Checkout)
-     * - Nếu mã không tồn tại: báo lỗi VOUCHER_NOT_FOUND ("Mã giảm giá không tồn tại").
-     * - Nếu người dùng chưa lưu mã nhưng có mã để nhập ở trang thanh toán: tự động lưu voucher đó vào Ví của người dùng
-     *   và trả về cờ newlyClaimed = true để hiển thị thông báo đã lưu voucher cho khách hàng.
+     * =====================================================================================
+     * HÀM 1: KIỂM TRA ĐIỀU KIỆN & TÍNH TOÁN GIẢM GIÁ TẠM THỜI (PRE-VALIDATE & CALCULATE)
+     * =====================================================================================
+     * 
+     * MỤC ĐÍCH NGHIỆP VỤ:
+     * - Được Client gọi tại Giỏ hàng hoặc bước Checkout khi khách hàng nhập mã Voucher hoặc chọn từ Ví.
+     * - Cung cấp phản hồi ngay lập tức cho người dùng biết mã có hợp lệ không, được giảm bao nhiêu tiền
+     *   và số tiền thanh toán cuối cùng.
+     * 
+     * LUỒNG XỬ LÝ (PROCESS FLOW):
+     * Bước 1: Kiểm tra xác thực User (userId != null), nếu chưa đăng nhập -> ném UNAUTHENTICATED.
+     * Bước 2: Tìm Voucher theo Code (không phân biệt hoa thường). Nếu không có -> ném VOUCHER_NOT_FOUND.
+     * Bước 3: Kiểm tra tính hợp lệ cơ bản qua validateVoucherConditions:
+     *         - Voucher còn hoạt động (ACTIVE) và chưa bị xóa mềm (deletedAt == null).
+     *         - Nằm trong khoảng thời gian có hiệu lực: startDate <= now <= endDate.
+     *         - Số lượng tồn kho toàn hệ thống còn: usedQuantity < totalQuantity.
+     *         - Kiểm tra số lần tài khoản đã dùng so với maxUsesPerUser.
+     * Bước 4: Tự động lưu vào Ví (Auto-claim): Nếu khách hàng có mã nhưng chưa lưu vào UserVoucher, hệ thống
+     *         tự động tạo bản ghi lưu vào ví và gắn cờ `newlyClaimed = true` để UI hiển thị thông báo chúc mừng.
+     * Bước 5: Kiểm tra giá trị đơn hàng tối thiểu: subtotal >= minOrderAmount.
+     * Bước 6: Tính toán mức giảm thực tế:
+     *         - PERCENTAGE: (subtotal * discountValue) / 100, chặn trần bởi maxDiscountAmount nếu có.
+     *         - FIXED_AMOUNT: Giảm đúng số tiền quy định.
+     *         - Tiền giảm luôn bị chặn bởi giá trị đơn hàng: min(discountAmount, subtotal).
+     * Bước 7: Trả về VoucherCalculationResult kèm thông tin số lượt còn lại của tài khoản.
      */
     @Transactional(noRollbackFor = AppException.class)
     public VoucherCalculationResult calculateDiscount(ValidateVoucherRequest request, Long userId) {
@@ -135,11 +182,29 @@ public class VoucherService {
     }
 
     /**
-     * 2. Áp dụng Voucher khi ĐẶT HÀNG (Checkout) với Pessimistic Write Lock
-     * - Nếu tài khoản chưa có voucher trong Ví thì tự động lưu vào Ví cá nhân (user_vouchers).
-     * - Trừ ngay 1 lượt dùng (usedQuantity + 1) và ghi nhận lượt dùng cho tài khoản ngay khi tạo đơn
-     *   (dù COD hay VNPay) để không thể dùng lại vượt quá maxUsesPerUser.
-     * - Chỉ khi đơn bị hủy hoặc thanh toán VNPay thất bại mới rollback hoàn lại lượt dùng.
+     * =====================================================================================
+     * HÀM 2: ÁP DỤNG VOUCHER KHI ĐẶT HÀNG (APPLY VOUCHER WITH PESSIMISTIC WRITE LOCK)
+     * =====================================================================================
+     * 
+     * THIẾT KẾ BẢO VỆ GIAO DỊCH & CHỐNG RACE CONDITION:
+     * - Khi nhiều người dùng cùng lúc đặt hàng sử dụng cùng 1 mã giảm giá sắp hết, hàm này sử dụng
+     *   `findByCodeWithLock` với cơ chế PESSIMISTIC_WRITE (tương đương `SELECT ... FOR UPDATE`).
+     * - Database sẽ khóa dòng voucher đó lại; các giao dịch khác phải xếp hàng chờ cho đến khi transaction
+     *   hiện tại hoàn tất commit hoặc rollback.
+     * 
+     * LUỒNG XỬ LÝ (PROCESS FLOW):
+     * Bước 1: Khóa dòng Voucher trong DB Transaction bằng Pessimistic Lock.
+     * Bước 2: Kiểm tra lại các điều kiện hợp lệ (Validate Conditions) và hạn mức tài khoản (maxUsesPerUser).
+     * Bước 3: Double Check tồn kho trong Transaction Lock: usedQuantity < totalQuantity.
+     *         Nếu đã hết suất -> ném VOUCHER_OUT_OF_STOCK ngay lập tức.
+     * Bước 4: Tự động lưu vào Ví nếu tài khoản chưa có bản ghi UserVoucher.
+     * Bước 5: Tính tiền giảm giá thực tế (computeDiscount).
+     * Bước 6: Trừ tồn kho ngay: `usedQuantity = usedQuantity + 1` và lưu vào DB.
+     * Bước 7: Tạo bản ghi sử dụng VoucherUsage:
+     *         - COD: Trạng thái ban đầu là `USED`.
+     *         - VNPay: Trạng thái ban đầu là `PENDING_PAYMENT` (đang giữ chỗ thanh toán).
+     *         Nhờ đó, dù khách hàng mở nhiều tab hoặc tạo nhiều đơn liên tiếp, hệ thống đều nhận diện
+     *         đã tiêu hao lượt dùng và chặn đứng hành vi gian lận.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public BigDecimal applyVoucherForOrder(String code, User user, Order order, BigDecimal subtotal, boolean confirmImmediately) {
@@ -199,7 +264,11 @@ public class VoucherService {
     }
 
     /**
-     * 3. Xác nhận thanh toán thành công: Chuyển trạng thái lượt dùng từ PENDING_PAYMENT sang USED
+     * =====================================================================================
+     * HÀM 3: XÁC NHẬN THANH TOÁN THÀNH CÔNG (CONFIRM PAYMENT)
+     * =====================================================================================
+     * - Được gọi khi VNPay IPN / Return URL trả về trạng thái giao dịch thành công.
+     * - Chuyển trạng thái VoucherUsage từ PENDING_PAYMENT sang USED để hoàn tất chu kỳ.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void confirmVoucherPayment(Order order) {
@@ -217,7 +286,14 @@ public class VoucherService {
     }
 
     /**
-     * 4. Cơ chế Rollback: Hoàn lại lượt dùng khi đơn hàng bị huỷ hoặc thanh toán VNPay thất bại
+     * =====================================================================================
+     * HÀM 4: CƠ CHẾ HOÀN LƯỢT DÙNG (VOUCHER ROLLBACK MECHANISM)
+     * =====================================================================================
+     * - Được kích hoạt khi: Đơn hàng bị HỦY (Cancel) hoặc Giao dịch VNPay thất bại / quá hạn 15 phút.
+     * - Xử lý logic:
+     *   1. Giảm usedQuantity của Voucher bằng câu lệnh nguyên tử DB `decrementUsedQuantity(voucherId)`.
+     *   2. Đổi trạng thái VoucherUsage sang `ROLLED_BACK`, ghi nhận `rollbackAt = LocalDateTime.now()`.
+     *   3. Người dùng được hoàn lại quyền sử dụng mã cho đơn hàng tiếp theo mà không bị trừ oan.
      */
     @Transactional
     public void rollbackVoucher(Order order) {
@@ -383,7 +459,17 @@ public class VoucherService {
     }
 
     /**
-     * 4e. Tự động tặng Voucher (WELCOME50K) vào Ví cá nhân và gửi thông báo cho tài khoản mới chưa có đơn hàng nào
+     * =====================================================================================
+     * HÀM 5: CHƯƠNG TRÌNH TẶNG VOUCHER TÂN THỦ (WELCOME VOUCHER FOR NEW CUSTOMERS)
+     * =====================================================================================
+     * 
+     * QUY TẮC NGHIỆP VỤ:
+     * - Đối tượng áp dụng: Chỉ dành riêng cho tài khoản mới CHƯA CÓ BẤT KỲ ĐƠN HÀNG NÀO (orderRepository.existsByUserId == false).
+     * - Cơ chế tự động:
+     *   1. Tự động kiểm tra hoặc khởi tạo mã hệ thống WELCOME50K (Giảm 50.000đ cho đơn từ 300.000đ, maxUsesPerUser = 1).
+     *   2. Tự động gắn voucher vào Ví cá nhân (UserVoucher) của tài khoản mà khách hàng không cần nhập mã thủ công.
+     *   3. Bắn thông báo đẩy (Notification) vào chuông thông báo để thu hút khách hàng trải nghiệm mua sắm lần đầu.
+     *   4. Khi tài khoản đã phát sinh đơn hàng đầu tiên, mã WELCOME50K sẽ tự động bị ẩn khỏi danh sách voucher công khai.
      */
     @Transactional
     public void grantWelcomeVoucher(User newUser) {

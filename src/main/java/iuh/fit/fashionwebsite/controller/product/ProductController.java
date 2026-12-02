@@ -56,7 +56,7 @@ public class ProductController {
 
     @GetMapping("/new")
     public ApiResponse<List<ProductResponse>> getNew(@ModelAttribute ProductFilterRequest filter,
-            @RequestParam(defaultValue = "30") int days) {
+            @RequestParam(defaultValue = "60") int days) {
         return ApiResponse.<List<ProductResponse>>builder().code(200)
                 .data(productService.getNew(filter, days)).build();
     }

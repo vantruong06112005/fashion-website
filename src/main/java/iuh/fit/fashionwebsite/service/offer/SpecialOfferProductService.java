@@ -82,14 +82,17 @@ public class SpecialOfferProductService {
         Long targetProductId = request.getProductId();
         Long targetVariantId = request.getProductVariantId();
 
+        // Kiểm tra nếu client gửi productTargets thay vì productId đơn lẻ thì lấy phần tử đầu tiên
         if (targetProductId == null && request.getProductTargets() != null && !request.getProductTargets().isEmpty()) {
             OfferProductTarget firstTarget = request.getProductTargets().getFirst();
             targetProductId = firstTarget.getProductId();
             targetVariantId = firstTarget.getProductVariantId();
         }
+        // Kiểm tra nếu client chỉ gửi danh sách productIds thì lấy productId đầu tiên
         if (targetProductId == null && request.getProductIds() != null && !request.getProductIds().isEmpty()) {
             targetProductId = request.getProductIds().getFirst();
         }
+        // Kiểm tra nếu vẫn không xác định được sản phẩm nào thì báo lỗi
         if (targetProductId == null) {
             throw new AppException("Phải chọn ít nhất một sản phẩm để áp dụng khuyến mãi");
         }
@@ -98,10 +101,13 @@ public class SpecialOfferProductService {
         Product product = resolveProduct(targetProductId);
         ProductVariant variant = resolveVariant(targetVariantId);
 
+        // Kiểm tra nhánh áp dụng cho toàn bộ sản phẩm (không chọn biến thể cụ thể)
         if (variant == null) {
+            // Kiểm tra sản phẩm đã tồn tại trong chương trình khuyến mãi chưa để tránh trùng lặp
             if (specialOfferProductRepository.existsBySpecialOfferIdAndProductIdAndProductVariantIsNull(offer.getId(), product.getId())) {
                 throw new AppException("Sản phẩm này đã tồn tại trong chương trình khuyến mãi");
             }
+            // Kiểm tra nếu trước đó từng bị xóa mềm thì khôi phục lại thay vì insert dòng mới
             int restored = specialOfferProductRepository.restoreIfSoftDeleted(offer.getId(), product.getId());
             if (restored > 0) {
                 SpecialOfferProduct restoredEntity = specialOfferProductRepository
@@ -109,10 +115,13 @@ public class SpecialOfferProductService {
                         .orElseThrow(SpecialOfferProductNotFound::new);
                 return specialOfferProductMapper.toSpecialOfferProductResponse(restoredEntity);
             }
+        // Nhánh áp dụng cho 1 biến thể (màu/size) cụ thể
         } else {
+            // Kiểm tra biến thể này đã có trong chương trình khuyến mãi chưa để tránh trùng lặp
             if (specialOfferProductRepository.existsBySpecialOfferIdAndProductIdAndProductVariantId(offer.getId(), product.getId(), variant.getId())) {
                 throw new AppException("Biến thể sản phẩm này đã tồn tại trong chương trình khuyến mãi");
             }
+            // Kiểm tra nếu biến thể từng bị xóa mềm thì khôi phục lại thay vì insert dòng mới
             int restored = specialOfferProductRepository.restoreVariantIfSoftDeleted(offer.getId(), product.getId(), variant.getId());
             if (restored > 0) {
                 SpecialOfferProduct restoredEntity = specialOfferProductRepository
@@ -157,11 +166,13 @@ public class SpecialOfferProductService {
         return syncOfferProductTargets(offerId, targets, true);
     }
 
+    // Gom và khử trùng lặp danh sách (productId, variantId) từ các kiểu tham số đầu vào khác nhau
     private List<OfferProductTarget> extractTargets(List<OfferProductTarget> productTargets,
                                                     List<Long> productIds,
                                                     Long singleProductId,
                                                     Long singleVariantId) {
         Map<String, OfferProductTarget> map = new LinkedHashMap<>();
+        // Kiểm tra ưu tiên lấy từ productTargets (có cả productId và variantId)
         if (productTargets != null && !productTargets.isEmpty()) {
             for (OfferProductTarget t : productTargets) {
                 if (t != null && t.getProductId() != null && t.getProductId() > 0) {
@@ -170,6 +181,7 @@ public class SpecialOfferProductService {
                 }
             }
         }
+        // Kiểm tra bổ sung các productId truyền dạng mảng đơn giản (áp dụng toàn bộ sản phẩm)
         if (productIds != null) {
             for (Long pid : productIds) {
                 if (pid != null && pid > 0) {
@@ -178,6 +190,7 @@ public class SpecialOfferProductService {
                 }
             }
         }
+        // Kiểm tra nếu có truyền thêm cặp singleProductId/singleVariantId đơn lẻ thì gộp vào map
         if (singleProductId != null && singleProductId > 0) {
             Long vid = (singleVariantId != null && singleVariantId > 0) ? singleVariantId : null;
             map.putIfAbsent(targetKey(singleProductId, vid), new OfferProductTarget(singleProductId, vid));
@@ -185,13 +198,13 @@ public class SpecialOfferProductService {
         return new ArrayList<>(map.values());
     }
 
+    // Tạo khóa định danh duy nhất cho cặp (productId, variantId)
     private String targetKey(Long productId, Long variantId) {
         return productId + ":" + (variantId == null ? "ALL" : variantId);
     }
 
-    private List<SpecialOfferProductResponse> syncOfferProductTargets(Long offerId,
-                                                                      List<OfferProductTarget> targets,
-                                                                      boolean softDeleteRemoved) {
+    // Đồng bộ danh sách sản phẩm/biến thể cho 1 ưu đãi (xóa mềm mục bỏ ra nếu softDeleteRemoved=true, khôi phục hoặc thêm mới)
+    private List<SpecialOfferProductResponse> syncOfferProductTargets(Long offerId, List<OfferProductTarget> targets, boolean softDeleteRemoved) {
         SpecialOffer offer = resolveSpecialOffer(offerId);
         Map<String, OfferProductTarget> targetMap = new LinkedHashMap<>();
         for (OfferProductTarget t : targets) {
@@ -207,6 +220,7 @@ public class SpecialOfferProductService {
             Long pid = sop.getProduct() != null ? sop.getProduct().getId() : null;
             Long vid = sop.getProductVariant() != null ? sop.getProductVariant().getId() : null;
             String key = pid != null ? targetKey(pid, vid) : "";
+            // Kiểm tra mục cũ không nằm trong danh sách mới -> xóa mềm nếu đang ở chế độ đồng bộ (sync)
             if (pid == null || !targetMap.containsKey(key)) {
                 if (softDeleteRemoved) {
                     sop.setDeletedAt(now);
@@ -219,13 +233,16 @@ public class SpecialOfferProductService {
         }
 
         for (Map.Entry<String, OfferProductTarget> entry : targetMap.entrySet()) {
+            // Kiểm tra chỉ thêm mới hoặc khôi phục những mục chưa có trong danh sách giữ lại
             if (!keptMap.containsKey(entry.getKey())) {
                 OfferProductTarget target = entry.getValue();
                 Product product = resolveProduct(target.getProductId());
                 ProductVariant variant = resolveVariant(target.getProductVariantId());
 
+                // Kiểm tra nhánh áp dụng toàn bộ sản phẩm (variant == null)
                 if (variant == null) {
                     int restored = specialOfferProductRepository.restoreIfSoftDeleted(offerId, product.getId());
+                    // Kiểm tra nếu đã từng bị xóa mềm thì khôi phục, ngược lại tạo mới
                     if (restored > 0) {
                         specialOfferProductRepository
                                 .findFirstBySpecialOfferIdAndProductIdAndProductVariantIsNull(offerId, product.getId())
@@ -240,8 +257,10 @@ public class SpecialOfferProductService {
                         responses.add(specialOfferProductMapper.toSpecialOfferProductResponse(
                                 specialOfferProductRepository.save(created)));
                     }
+                // Nhánh áp dụng cho biến thể cụ thể
                 } else {
                     int restored = specialOfferProductRepository.restoreVariantIfSoftDeleted(offerId, product.getId(), variant.getId());
+                    // Kiểm tra nếu biến thể đã từng bị xóa mềm thì khôi phục, ngược lại tạo mới
                     if (restored > 0) {
                         specialOfferProductRepository
                                 .findFirstBySpecialOfferIdAndProductIdAndProductVariantId(offerId, product.getId(), variant.getId())
@@ -351,6 +370,7 @@ public class SpecialOfferProductService {
                 .toList();
     }
 
+    // Kiểm tra người dùng hiện tại có phải chỉ mang quyền CUSTOMER (không phải ADMIN/STAFF) hay không
     private boolean isCustomerOnly() {
         var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || auth.getAuthorities() == null || auth.getAuthorities().isEmpty()) {
@@ -381,10 +401,12 @@ public class SpecialOfferProductService {
                 .toList();
     }
 
+    // Tạo điều kiện lọc động (Specification) tìm sản phẩm thuộc một ưu đãi theo tên hoặc slug
     private Specification<SpecialOfferProduct> buildOfferProductSpec(Long offerId, String keyword) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.equal(root.get("specialOffer").get("id"), offerId));
+            // Kiểm tra nếu có từ khóa thì tìm gần đúng theo tên sản phẩm hoặc slug
             if (keyword != null && !keyword.isBlank()) {
                 String kw = keyword.trim().toLowerCase(Locale.ROOT)
                         .replace("\\", "\\\\")
@@ -399,6 +421,7 @@ public class SpecialOfferProductService {
         };
     }
 
+    // Tìm SpecialOffer theo ID, ném SpecialOfferNotFoundException nếu không tồn tại
     private SpecialOffer resolveSpecialOffer(Long offerId) {
         if (offerId == null) {
             throw new SpecialOfferNotFoundException();
@@ -410,6 +433,7 @@ public class SpecialOfferProductService {
         return SpecialOffer.builder().id(offerId).build();
     }
 
+    // Tìm Product theo ID, ném OfferProductNotFoundException nếu không tồn tại
     private Product resolveProduct(Long productId) {
         if (productId == null) {
             throw new OfferProductNotFoundException();
@@ -421,6 +445,7 @@ public class SpecialOfferProductService {
         return Product.builder().id(productId).build();
     }
 
+    // Tìm ProductVariant theo ID (trả về null nếu áp dụng cho cả sản phẩm)
     private ProductVariant resolveVariant(Long variantId) {
         if (variantId == null) {
             return null;

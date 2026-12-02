@@ -8,30 +8,30 @@ Hệ thống backend cho website bán quần áo, xây dựng theo mô hình **l
 
 - **Java** + **Spring Boot**
 - **Spring Data JPA** — thao tác với database
-- **Spring Security** (+ JWT Stateless OAuth2 Resource Server) — xác thực, phân quyền (Chi tiết xem tại [SECURITY.md](security/SECURITY.md))
-- **Jakarta Bean Validation** — xác thực dữ liệu đầu vào DTO Request (Chi tiết xem tại [VALIDATION_AND_SCHEMA.md](VALIDATION_AND_SCHEMA.md))
-- **Exception Handling** — xử lý ngoại lệ tập trung (Chi tiết xem tại [ExceptionDocs.md](ExceptionDocs.md))
+- **Spring Security** (+ JWT Stateless OAuth2 Resource Server) — xác thực, phân quyền (Chi tiết xem tại [SECURITY.md](../security/SECURITY.md))
+- **Jakarta Bean Validation** — xác thực dữ liệu đầu vào DTO Request (Chi tiết xem tại [VALIDATION_AND_SCHEMA.md](../VALIDATION_AND_SCHEMA.md))
+- **Exception Handling** — xử lý ngoại lệ tập trung (Chi tiết xem tại [ExceptionDocs.md](../ExceptionDocs.md))
 - **MapStruct** — mapping giữa Entity và DTO
 - **Lombok** — giảm boilerplate code (getter/setter, constructor...)
-- **Cloudinary** — lưu trữ đám mây & CDN tối ưu hình ảnh (Chi tiết xem tại [CLOUDINARY.md](CLOUDINARY.md))
+- **Cloudinary** — lưu trữ đám mây & CDN tối ưu hình ảnh (Chi tiết xem tại [CLOUDINARY.md](../CLOUDINARY.md))
 - **Maven** — quản lý dependency
 
 ### Tài liệu chuyên đề (Chi tiết xem tại thư mục `docs/`):
-- [PRODUCT_DASHBOARD.md](PRODUCT_DASHBOARD.md) — Thống kê sản phẩm, kỳ so sánh, Top N và phân trang cảnh báo tồn kho.
-- [KHANG_PRODUCT_MANAGEMENT.md](KHANG_PRODUCT_MANAGEMENT.md) — Phân trang, bộ lọc, tạo sản phẩm kèm ảnh/biến thể và hiển thị ưu đãi.
-- [CATALOG_FILTERS.md](CATALOG_FILTERS.md) — API lọc danh mục, giá, size/màu và quy tắc tồn kho.
-- [PRODUCT_CART_FLOW.md](PRODUCT_CART_FLOW.md) — Luồng chi tiết sản phẩm, contract và kiểm thử giỏ hàng.
-- [CATALOG_PERMISSIONS.md](CATALOG_PERMISSIONS.md) — Quyền STAFF/ADMIN, xóa mềm và endpoint hàng mới về.
-- 🔐 [SECURITY.md](security/SECURITY.md) — Xác thực, phân quyền JWT & OAuth2 Resource Server
-- 🌐 [GOOGLE_LOGIN.md](security/GOOGLE_LOGIN.md) — Đăng nhập bằng Google (OAuth2 / OIDC ID Token, Account Linking & Auto-Registration)
-- 🔑 [FORGOT_PASSWORD.md](FORGOT_PASSWORD.md) — Quên mật khẩu, đặt lại mật khẩu & cấu hình Gmail SMTP
-- ☁️ [CLOUDINARY.md](CLOUDINARY.md) — Tích hợp & quản lý hình ảnh Cloudinary (CDN, Upload, Clean-up)
-- 📋 [VALIDATION_AND_SCHEMA.md](VALIDATION_AND_SCHEMA.md) — Quy chuẩn Validation & danh mục DTO Request
-- 🔔 [NOTIFICATION.md](NOTIFICATION.md) — Thiết kế & hướng dẫn triển khai hệ thống Notification
-- 🔄 [NGHIEP_VU_DOI_TRA_HANG_THUC_TE.md](NGHIEP_VU_DOI_TRA_HANG_THUC_TE.md) — Phân tích nghiệp vụ đổi trả hàng thời trang
-- ⚠️ [ExceptionDocs.md](ExceptionDocs.md) — Bảng mã lỗi & xử lý ngoại lệ tập trung
-- 🎨 [UI_DESIGN_SYSTEM.md](UI_DESIGN_SYSTEM.md) — Hướng dẫn phong cách thiết kế UI/UX
-- 🧠 [USER_BEHAVIOR_FEATURE_STORE.md](USER_BEHAVIOR_FEATURE_STORE.md) — Kiến trúc Ingestion, Feature Store chống phình DB & Spring AI Advisor
+- [PRODUCT_DASHBOARD.md](../PRODUCT_DASHBOARD.md) — Thống kê sản phẩm, kỳ so sánh, Top N và phân trang cảnh báo tồn kho.
+- [KHANG_PRODUCT_MANAGEMENT.md](../KHANG_PRODUCT_MANAGEMENT.md) — Phân trang, bộ lọc, tạo sản phẩm kèm ảnh/biến thể và hiển thị ưu đãi.
+- [CATALOG_FILTERS.md](../CATALOG_FILTERS.md) — API lọc danh mục, giá, size/màu và quy tắc tồn kho.
+- [PRODUCT_CART_FLOW.md](../PRODUCT_CART_FLOW.md) — Luồng chi tiết sản phẩm, contract và kiểm thử giỏ hàng.
+- [CATALOG_PERMISSIONS.md](../CATALOG_PERMISSIONS.md) — Quyền STAFF/ADMIN, xóa mềm và endpoint hàng mới về.
+- 🔐 [SECURITY.md](../security/SECURITY.md) — Xác thực, phân quyền JWT & OAuth2 Resource Server
+- 🌐 [GOOGLE_LOGIN.md](../security/GOOGLE_LOGIN.md) — Đăng nhập bằng Google (OAuth2 / OIDC ID Token, Account Linking & Auto-Registration)
+- 🔑 [FORGOT_PASSWORD.md](../FORGOT_PASSWORD.md) — Quên mật khẩu, đặt lại mật khẩu & cấu hình Gmail SMTP
+- ☁️ [CLOUDINARY.md](../CLOUDINARY.md) — Tích hợp & quản lý hình ảnh Cloudinary (CDN, Upload, Clean-up)
+- 📋 [VALIDATION_AND_SCHEMA.md](../VALIDATION_AND_SCHEMA.md) — Quy chuẩn Validation & danh mục DTO Request
+- 🔔 [NOTIFICATION.md](../NOTIFICATION.md) — Thiết kế & hướng dẫn triển khai hệ thống Notification
+- 🔄 [NGHIEP_VU_DOI_TRA_HANG_THUC_TE.md](../NGHIEP_VU_DOI_TRA_HANG_THUC_TE.md) — Phân tích nghiệp vụ đổi trả hàng thời trang
+- ⚠️ [ExceptionDocs.md](../ExceptionDocs.md) — Bảng mã lỗi & xử lý ngoại lệ tập trung
+- 🎨 [UI_DESIGN_SYSTEM.md](../UI_DESIGN_SYSTEM.md) — Hướng dẫn phong cách thiết kế UI/UX
+- 🧠 [USER_BEHAVIOR_FEATURE_STORE.md](../USER_BEHAVIOR_FEATURE_STORE.md) — Kiến trúc Ingestion, Feature Store chống phình DB & Spring AI Advisor
 - 🚀 [FRONTEND_GUIDE_AND_PROMPT.md](FRONTEND_GUIDE_AND_PROMPT.md) — Tổng hợp API (`Auth`, `Users`, `Products`), cấu hình `.env` Frontend & Master Prompt để Antigravity code Frontend
 
 ---
@@ -109,7 +109,7 @@ Client nhận Response (dạng DTO, không trả trực tiếp Entity)
 | DTO Response        | `<Tên>Response`          | `ProductResponse`           |
 | Exception           | `<Tên>Exception`         | `ResourceNotFoundException` |
 
-> 📌 **Chi tiết về danh mục DTO Request & các quy tắc Validation:** Xem tài liệu [VALIDATION_AND_SCHEMA.md](VALIDATION_AND_SCHEMA.md).
+> 📌 **Chi tiết về danh mục DTO Request & các quy tắc Validation:** Xem tài liệu [VALIDATION_AND_SCHEMA.md](../VALIDATION_AND_SCHEMA.md).
 
 - Entity đặt trong `entity/`, kế thừa `BaseEntity` nếu cần các trường `id, createdAt, updatedAt`.
 - Mỗi Entity chính nên có Repository, Service, Controller, DTO riêng tương ứng.
@@ -119,7 +119,7 @@ Client nhận Response (dạng DTO, không trả trực tiếp Entity)
 ## 5. Hướng dẫn chạy dự án
 
 1. Clone project về máy
-2. Tạo file `.env` tại thư mục gốc từ mẫu [`.env.example`](.env.example) (điền mật khẩu DB, khóa `JWT_SIGNER_KEY`, thông số Cloudinary xem tại [CLOUDINARY.md](CLOUDINARY.md)...)
+2. Tạo file `.env` tại thư mục gốc từ mẫu [`.env.example`](.env.example) (điền mật khẩu DB, khóa `JWT_SIGNER_KEY`, thông số Cloudinary xem tại [CLOUDINARY.md](../CLOUDINARY.md)...)
 3. Chạy lệnh:
    ```bash
    mvn clean install

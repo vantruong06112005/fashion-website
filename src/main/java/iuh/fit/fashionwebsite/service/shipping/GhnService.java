@@ -36,6 +36,7 @@ import java.util.List;
 public class GhnService {
     private final GhnClient ghnClient;
     private final UserService userService;
+    private final iuh.fit.fashionwebsite.service.cart.CartService cartService;
     private final UserAddressRepository userAddressRepository;
     private final PaymentMethodRepository paymentMethodRepository;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -176,7 +177,7 @@ public class GhnService {
                 .orElseThrow(PaymentMethodNotFoundException::new);
 
         // create items
-        List<CartItem> cartItems = user.getCart().getItems();
+        List<CartItem> cartItems = cartService.selectItems(user, request.getCartItemIds());
         List<GhnOrderCreationRequest.Item> items = new ArrayList<>();
 
         int totalWeight = 0;
