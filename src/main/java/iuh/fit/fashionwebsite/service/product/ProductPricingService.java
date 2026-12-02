@@ -11,9 +11,11 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Service @RequiredArgsConstructor
+// [Khang] GIÁ ƯU ĐÃI - chọn ưu đãi PRODUCT tốt nhất cho sản phẩm, biến thể và dòng giỏ
 public class ProductPricingService {
     private final SpecialOfferProductRepository offers;
 
+    // [Khang] GIÁ ƯU ĐÃI SẢN PHẨM - 1 truy vấn ưu đãi cho cả danh sách (tránh N+1)
     public void enrich(List<ProductResponse> products) {
         if (products.isEmpty()) return;
         var ids = products.stream().map(ProductResponse::getId).toList();
@@ -37,6 +39,7 @@ public class ProductPricingService {
         }
     }
 
+    // [Khang] GIÁ ƯU ĐÃI TRONG GIỎ - tính unitPrice và subtotal theo giá sau giảm
     public void enrichCart(List<CartItemResponse> items) {
         if (items.isEmpty()) return;
         var ids = items.stream().map(CartItemResponse::getProductId).distinct().toList();
@@ -63,6 +66,7 @@ public class ProductPricingService {
         return best(originalPrice, variantId, candidates);
     }
 
+    // [Khang] CHỌN ƯU ĐÃI TỐT NHẤT - bỏ ưu đãi của biến thể khác, bỏ ưu đãi có điều kiện đơn tối thiểu, chỉ loại PRODUCT
     static ProductOfferResponse best(BigDecimal price, Long variantId, List<SpecialOfferProduct> candidates) {
         if (price == null || price.signum() <= 0) return null;
         ProductOfferResponse best = null;
@@ -75,8 +79,10 @@ public class ProductPricingService {
             BigDecimal amount = offer.getDiscountAmount();
             if (amount == null || amount.signum() <= 0) amount = price.multiply(BigDecimal.valueOf(
                     offer.getDiscountPercent() == null ? 0 : offer.getDiscountPercent())).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+            // [Khang] GIỚI HẠN GIẢM TỐI ĐA - không giảm quá maxDiscountAmount và không quá giá
             if (offer.getMaxDiscountAmount() != null) amount = amount.min(offer.getMaxDiscountAmount());
             amount = amount.max(BigDecimal.ZERO).min(price).setScale(2, RoundingMode.HALF_UP);
+            // [Khang] SO SÁNH ƯU ĐÃI - lấy số tiền giảm lớn nhất; bằng nhau thì lấy id ưu đãi nhỏ hơn
             if (amount.signum() > 0 && (best == null || amount.compareTo(best.getDiscountAmount()) > 0 ||
                     (amount.compareTo(best.getDiscountAmount()) == 0 && offer.getId().compareTo(best.getId()) < 0))) {
                 best = ProductOfferResponse.builder().id(offer.getId()).variantId(variantId).title(offer.getTitle())

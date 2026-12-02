@@ -20,7 +20,9 @@ import java.time.temporal.ChronoUnit;
 
 @Service
 @RequiredArgsConstructor
+// [Khang] THỐNG KÊ SẢN PHẨM - dùng JdbcTemplate chạy SQL tổng hợp, không tải cả catalog lên RAM
 public class ProductStatisticsService {
+    // [Khang] NGƯỠNG TỒN KHO THẤP = 5
     private static final int LOW_STOCK_THRESHOLD = 5;
     private static final String ALERT_FROM = """
             FROM product_variants v JOIN products p ON p.id = v.product_id
@@ -30,6 +32,7 @@ public class ProductStatisticsService {
     private final JdbcTemplate jdbc;
 
     @Transactional(readOnly = true)
+    // [Khang] CẢNH BÁO TỒN KHO - đếm tổng rồi lấy 1 trang, sắp tồn tăng dần
     public StockAlertPageResponse getStockAlerts(int page, int pageSize) {
         if (page < 0 || pageSize < 1 || pageSize > 50) throw new IllegalArgumentException("Invalid stock alert page");
         long total = jdbc.queryForObject("SELECT COUNT(*) " + ALERT_FROM, Long.class, LOW_STOCK_THRESHOLD);
@@ -57,6 +60,7 @@ public class ProductStatisticsService {
     }
 
     @Transactional(readOnly = true)
+    // [Khang] THỐNG KÊ SẢN PHẨM - kiểm tra kỳ thống kê rồi chạy các câu SQL tổng hợp
     public ProductStatisticsResponse getStatistics(int days, int topLimit, LocalDate from, LocalDate to) {
         if (days < 1) throw new IllegalArgumentException("Kỳ thống kê phải có ít nhất 1 ngày.");
         if (topLimit < 1 || topLimit > 100) throw new IllegalArgumentException("Top phải là số nguyên từ 1 đến 100.");
@@ -66,6 +70,7 @@ public class ProductStatisticsService {
         LocalDateTime rangeEnd = now;
         if (customRange) {
             if (from == null || to == null) throw new IllegalArgumentException("Vui lòng chọn đủ từ ngày và đến ngày.");
+            // [Khang] KIỂM TRA KHOẢNG NGÀY - từ ngày sau đến ngày => 400
             if (from.isAfter(to)) throw new IllegalArgumentException("Từ ngày phải trước hoặc bằng đến ngày.");
             if (to.isAfter(now.toLocalDate())) throw new IllegalArgumentException("Không chọn ngày trong tương lai.");
             long calendarDays = ChronoUnit.DAYS.between(from, to) + 1;
@@ -81,6 +86,7 @@ public class ProductStatisticsService {
             throw new IllegalArgumentException("Kỳ so sánh nằm ngoài phạm vi ngày được database hỗ trợ.");
         }
         // Aggregate variants before joining, so products with multiple variants are counted once.
+        // [Khang] THỐNG KÊ - tổng sản phẩm, đang bán, đang ẩn, tổng tồn kho
         var totals = jdbc.queryForObject("""
                 SELECT COUNT(*) AS total,
                   COALESCE(SUM(CASE WHEN p.is_active = true THEN 1 ELSE 0 END), 0) AS active,
@@ -96,6 +102,7 @@ public class ProductStatisticsService {
                 """, (rs, row) -> new long[]{rs.getLong("total"), rs.getLong("active"), rs.getLong("recent"),
                 rs.getLong("stock"), rs.getLong("empty_stock")}, Timestamp.valueOf(now.minusDays(30)), Timestamp.valueOf(now));
 
+        // [Khang] THỐNG KÊ - số sản phẩm theo danh mục
         var categories = jdbc.query("""
                 SELECT c.id, COALESCE(c.name, 'Chưa phân loại') AS category_name, COUNT(*) AS product_count
                 FROM products p LEFT JOIN categories c ON c.id = p.category_id AND c.deleted_at IS NULL
@@ -135,6 +142,7 @@ public class ProductStatisticsService {
                 SELECT COALESCE(SUM(CASE WHEN o.delivered_at >= ? THEN oi.quantity ELSE 0 END), 0),
                        COALESCE(SUM(CASE WHEN o.delivered_at < ? THEN oi.quantity ELSE 0 END), 0)
                 """ + deliveryFrom, (rs, row) -> new long[]{rs.getLong(1), rs.getLong(2)}, start, start, previousStart, end);
+        // [Khang] SẢN PHẨM BÁN CHẠY (Top N) - LIMIT dùng tham số ? nên không bị SQL injection
         var bestSellers = jdbc.query("""
                 SELECT * FROM (
                   SELECT p.id AS product_id, MAX(p.name) AS product_name,

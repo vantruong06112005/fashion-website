@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.http.ResponseEntity;
 
 @RestController
+// [Khang] THỐNG KÊ SẢN PHẨM / DASHBOARD - API: /api/v1/admin/dashboard/products, chỉ ADMIN/STAFF
 @RequestMapping("/admin/dashboard/products")
 @RequiredArgsConstructor
 @Validated
@@ -27,6 +28,7 @@ public class ProductStatisticsController {
 
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    // [Khang] THỐNG KÊ SẢN PHẨM - days (mặc định 30), topLimit 1-100, from/to tùy chọn
     public ApiResponse<ProductStatisticsResponse> getStatistics(
             @RequestParam(defaultValue = "30") @Min(1) int days,
             @RequestParam(defaultValue = "5") @Min(1) @Max(100) int topLimit,
@@ -35,6 +37,7 @@ public class ProductStatisticsController {
         return ApiResponse.<ProductStatisticsResponse>builder().code(200).data(service.getStatistics(days, topLimit, from, to)).build();
     }
 
+    // [Khang] LỖI KHOẢNG NGÀY THỐNG KÊ - handler riêng của controller này, trả 400 kèm thông báo
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiResponse<Void>> invalidPeriod(IllegalArgumentException exception) {
         return ResponseEntity.badRequest().body(ApiResponse.<Void>builder().code(400).message(exception.getMessage()).build());
@@ -42,6 +45,7 @@ public class ProductStatisticsController {
 
     @GetMapping("/stock-alerts")
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    // [Khang] CẢNH BÁO TỒN KHO có PHÂN TRANG - page >= 0, pageSize 1-50
     public ApiResponse<StockAlertPageResponse> getStockAlerts(
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "10") @Min(1) @Max(50) int pageSize) {

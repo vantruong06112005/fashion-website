@@ -19,8 +19,11 @@ import java.util.List;
 @AllArgsConstructor
 @Builder
 @ToString(exclude = {"variants", "images", "reviews"})
+// [Khang] XÓA MỀM SẢN PHẨM - lệnh delete của JPA được đổi thành UPDATE deleted_at
 @SQLDelete(sql = "UPDATE products SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?")
+// [Khang] XÓA MỀM SẢN PHẨM - mọi truy vấn JPA tự bỏ qua sản phẩm đã xóa
 @SQLRestriction("deleted_at IS NULL")
+// [Khang] ENTITY SẢN PHẨM - bảng products; BaseEntity có createdAt/updatedAt
 public class Product extends BaseEntity {
 
     @Id
@@ -30,6 +33,7 @@ public class Product extends BaseEntity {
     @Column(name = "name", nullable = false, length = 200)
     private String name;
 
+    // [Khang] SLUG SẢN PHẨM - unique trong database
     @Column(name = "slug", unique = true, length = 200)
     private String slug;
 
@@ -51,16 +55,19 @@ public class Product extends BaseEntity {
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
+    // [Khang] QUAN HỆ SẢN PHẨM - DANH MỤC: nhiều sản phẩm thuộc 1 danh mục, EAGER vì gần như luôn cần tên danh mục
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "category_id")
     private Category category;
 
     @JsonIgnore
+    // [Khang] QUAN HỆ SẢN PHẨM - BIẾN THỂ: LAZY vì danh sách dài; cascade ALL để lưu sản phẩm là lưu luôn biến thể
     @OneToMany(mappedBy = "product", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
     @Builder.Default
     private List<ProductVariant> variants = new ArrayList<>();
 
     @JsonIgnore
+    // [Khang] QUAN HỆ SẢN PHẨM - ẢNH: orphanRemoval = true, bỏ ảnh khỏi list là xóa ảnh
     @OneToMany(mappedBy = "product", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("isMain DESC, displayOrder ASC")
     @Builder.Default

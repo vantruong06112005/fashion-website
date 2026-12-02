@@ -7,6 +7,7 @@ import java.util.Comparator;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
+// [Khang] MAPSTRUCT DÒNG GIỎ - chuyển CartItem sang CartItemResponse (ảnh, giá gốc, tồn kho, available)
 @Mapper(componentModel = "spring")
 public interface CartItemMapper {
     @Mapping(target = "variantId", source = "productVariant.id")

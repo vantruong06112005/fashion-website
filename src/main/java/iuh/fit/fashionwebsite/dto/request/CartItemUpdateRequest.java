@@ -11,6 +11,7 @@ import lombok.*;
 @Builder
 public class CartItemUpdateRequest {
 
+    // [Khang] VALIDATION SỬA SỐ LƯỢNG GIỎ - quantity bắt buộc và >= 1
     @NotNull(message = "Quantity is required")
     @Min(value = 1, message = "Quantity must be at least 1")
     private Integer quantity;

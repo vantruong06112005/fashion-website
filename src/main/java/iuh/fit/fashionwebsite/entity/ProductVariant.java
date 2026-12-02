@@ -15,12 +15,14 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+// [Khang] ENTITY BIẾN THỂ - mỗi cặp màu + size là 1 biến thể có giá và tồn kho riêng
 public class ProductVariant extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    // [Khang] SKU BIẾN THỂ - unique, backend tự sinh
     @Column(name = "sku", unique = true, length = 50)
     private String sku;
 
@@ -33,6 +35,7 @@ public class ProductVariant extends BaseEntity {
     @Column(name = "price", nullable = false)
     private BigDecimal price;
 
+    // [Khang] TỒN KHO của biến thể
     @Column(name = "stock_quantity", columnDefinition = "int default 0")
     private Integer stockQuantity;
 
@@ -51,6 +54,7 @@ public class ProductVariant extends BaseEntity {
     @Column(name = "is_active", columnDefinition = "boolean default true")
     private Boolean isActive;
 
+    // [Khang] QUAN HỆ BIẾN THỂ - SẢN PHẨM (nhiều biến thể thuộc 1 sản phẩm)
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "product_id")
     private Product product;
