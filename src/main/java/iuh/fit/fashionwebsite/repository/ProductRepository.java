@@ -11,16 +11,19 @@ import java.util.Optional;
 public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpecificationExecutor<Product> {
     Optional<Product> findBySlug(String slug);
     @Query(value = "SELECT COUNT(*) FROM products WHERE slug = ?1", nativeQuery = true)
+    // [Khang] NATIVE QUERY ĐẾM SLUG KỂ CẢ ĐÃ XÓA - bỏ qua @SQLRestriction vì là SQL thuần
     long countAllBySlugIncludingDeleted(String slug);
 
     @Query(value = "SELECT COUNT(*) FROM products WHERE slug = ?1 AND id <> ?2", nativeQuery = true)
     long countAllBySlugAndIdNotIncludingDeleted(String slug, Long id);
 
     @Query(value = "SELECT COUNT(*) FROM products WHERE category_id = ?1", nativeQuery = true)
+    // [Khang] ĐẾM SẢN PHẨM THEO DANH MỤC kể cả đã xóa - dùng khi chặn xóa danh mục
     long countAllByCategoryIdIncludingDeleted(Long categoryId);
 
     @Override
     @EntityGraph(attributePaths = {"images", "category"})
+    // [Khang] ENTITYGRAPH - lấy kèm images và category trong 1 câu SQL để giảm lỗi N+1
     List<Product> findAll();
 
     @Override

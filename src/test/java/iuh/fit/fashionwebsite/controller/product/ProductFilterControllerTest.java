@@ -103,10 +103,10 @@ class ProductFilterControllerTest {
 
     @Test
     void newProductEndpointIsPublicAndPreservesFilters() throws Exception {
-        when(products.getNew(any(),eq(30))).thenReturn(List.of());
+        when(products.getNew(any(),eq(60))).thenReturn(List.of());
         mvc.perform(get("/products/new").param("color","Đen")).andExpect(status().isOk()).andExpect(jsonPath("data").isEmpty());
         var request=ArgumentCaptor.forClass(ProductFilterRequest.class);
-        verify(products).getNew(request.capture(),eq(30));
+        verify(products).getNew(request.capture(),eq(60));
         assertEquals("Đen",request.getValue().getColor());
     }
 

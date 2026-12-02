@@ -19,6 +19,7 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
     @Query("select distinct trim(v.size) from ProductVariant v where v.size is not null order by trim(v.size)")
     List<String> findSizeOptions();
 
+    // [Khang] KHÓA TỒN KHO - SELECT ... FOR UPDATE, giao dịch khác phải chờ
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select v from ProductVariant v where v.product.id = :productId order by v.id")
     List<ProductVariant> findByProductIdForUpdate(@Param("productId") Long productId);
