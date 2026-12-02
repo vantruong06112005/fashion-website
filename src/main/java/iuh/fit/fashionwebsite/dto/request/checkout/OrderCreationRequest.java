@@ -4,6 +4,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import lombok.*;
 
+import java.util.List;
+
 @NoArgsConstructor
 @AllArgsConstructor
 @Getter
@@ -24,4 +26,7 @@ public class OrderCreationRequest {
     private String voucherCode;
 
     private String notes;
+
+    /** Các dòng giỏ hàng được chọn để mua. Bỏ trống thì mua toàn bộ giỏ (tương thích ngược). */
+    private List<Long> cartItemIds;
 }
