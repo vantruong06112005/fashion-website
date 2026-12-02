@@ -17,8 +17,10 @@ import org.hibernate.annotations.SQLRestriction;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+// [Khang] XÓA MỀM DANH MỤC - delete được đổi thành UPDATE deleted_at và is_active = false
 @SQLDelete(sql = "UPDATE categories SET deleted_at = CURRENT_TIMESTAMP, is_active = false WHERE id = ?")
 @SQLRestriction("deleted_at IS NULL")
+// [Khang] ENTITY DANH MỤC - hỗ trợ danh mục cha/con
 public class Category extends BaseEntity {
 
     @Id
@@ -37,11 +39,13 @@ public class Category extends BaseEntity {
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
+    // [Khang] DANH MỤC CHA - tự tham chiếu tới chính bảng categories (parent_id)
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "parent_id")
     private Category parentCategory;
 
     @JsonIgnore
+    // [Khang] DANH MỤC CON
     @OneToMany(mappedBy = "parentCategory", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
     @Builder.Default
     private List<Category> subCategories = new ArrayList<>();

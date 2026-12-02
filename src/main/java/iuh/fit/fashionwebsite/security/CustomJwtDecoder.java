@@ -15,7 +15,8 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
-
+//HS512 (HMAC using SHA-512) là thuật toán dùng để ký và
+// xác minh chữ ký của JWT, giúp đảm bảo token không bị chỉnh sửa trái phép.
 @Component
 public class CustomJwtDecoder implements JwtDecoder {
 
@@ -70,7 +71,7 @@ public class CustomJwtDecoder implements JwtDecoder {
         // 4. Token hợp lệ
         return jwt;
     }
-
+//khởi tạo và quản lý JwtDecoder,
     private NimbusJwtDecoder getDelegate() {
 
         if (nimbusJwtDecoder == null) {

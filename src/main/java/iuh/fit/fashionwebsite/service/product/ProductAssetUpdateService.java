@@ -11,6 +11,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service @RequiredArgsConstructor
+// [Khang] SỬA BIẾN THỂ VÀ ẢNH khi cập nhật sản phẩm
 public class ProductAssetUpdateService {
     private final ProductVariantRepository variants;
 
@@ -18,9 +19,11 @@ public class ProductAssetUpdateService {
         return Map.of("colors", variants.findColorOptions(), "sizes", variants.findSizeOptions());
     }
 
+    // [Khang] SỬA BIẾN THỂ VÀ ẢNH - không gửi variants/images thì giữ nguyên dữ liệu cũ
     public void apply(Product product, ProductUpdateRequest request) {
         if (request.getVariants() == null && request.getImages() == null) return;
         // Serialize stock edits with checkout before loading the variants collection.
+        // [Khang] KHÓA TỒN KHO (PESSIMISTIC_WRITE) - khóa các biến thể khi sửa để không đụng với checkout đang trừ kho
         if (request.getVariants() != null) variants.findByProductIdForUpdate(product.getId());
         var original = product.getVariants();
         var byId = original.stream().collect(Collectors.toMap(ProductVariant::getId, Function.identity()));
@@ -34,13 +37,16 @@ public class ProductAssetUpdateService {
                 String size = input.getSize().trim().toUpperCase(Locale.ROOT);
                 if (size.equals("2XL")) size = "XXL";
                 String key = key(color, size);
+                // [Khang] CHỐNG TRÙNG BIẾN THỂ khi sửa
                 if (!keys.add(key)) throw new AppException("Biến thể màu/size bị trùng");
                 ProductVariant variant;
                 if (input.getId() != null) {
+                    // [Khang] CHẶN SỬA BIẾN THỂ CỦA SẢN PHẨM KHÁC - id không thuộc sản phẩm hoặc bị lặp => lỗi
                     if (!ids.add(input.getId()) || !byId.containsKey(input.getId()))
                         throw new AppException("Biến thể không thuộc sản phẩm hoặc ID bị lặp");
                     variant = byId.get(input.getId());
                 } else {
+                    // [Khang] BIẾN THỂ MỚI khi sửa - sinh SKU tự động
                     variant = ProductVariant.builder().product(product).sku("SKU-" + UUID.randomUUID()).build();
                 }
                 // A retired SKU must be reactivated by ID, not duplicated as a new SKU.
@@ -56,9 +62,11 @@ public class ProductAssetUpdateService {
                 submitted.add(variant);
             }
             // Do not delete variants referenced by historical orders or cart items.
+            // [Khang] NGỪNG BÁN BIẾN THỂ BỊ BỎ - không xóa vì còn đơn hàng/giỏ hàng cũ tham chiếu
             for (var old : original) if (!submitted.contains(old)) old.setIsActive(false);
             for (var next : submitted) if (next.getId() == null) original.add(next);
         }
+        // [Khang] SỬA ẢNH - giữ ảnh có id, thêm ảnh mới, ảnh bị bỏ thì xóa liên kết
         if (request.getImages() != null) {
             var byImageId = product.getImages().stream().collect(Collectors.toMap(ProductImage::getId, Function.identity()));
             var imageIds = new HashSet<Long>();
@@ -78,6 +86,7 @@ public class ProductAssetUpdateService {
                 image.setProductVariant(index == null ? null : submitted.get(index));
                 nextImages.add(image);
             }
+            // [Khang] SỬA ẢNH - orphanRemoval xóa ảnh không còn trong danh sách
             product.getImages().removeIf(image -> !nextImages.contains(image));
             for (var image : nextImages) if (!product.getImages().contains(image)) product.getImages().add(image);
             product.getImages().sort(Comparator.comparing(ProductImage::getDisplayOrder));

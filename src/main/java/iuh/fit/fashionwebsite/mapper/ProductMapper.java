@@ -8,6 +8,7 @@ import iuh.fit.fashionwebsite.entity.ProductImage;
 import iuh.fit.fashionwebsite.dto.response.ProductImageResponse;
 import org.mapstruct.*;
 
+// [Khang] MAPSTRUCT SẢN PHẨM - tự sinh code chuyển Entity <-> DTO lúc build
 @Mapper(componentModel = "spring")
 public interface ProductMapper {
     @Mapping(target = "id", ignore = true)
