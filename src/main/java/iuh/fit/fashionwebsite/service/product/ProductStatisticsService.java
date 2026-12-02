@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 
 @Service
 @RequiredArgsConstructor
@@ -142,19 +143,34 @@ public class ProductStatisticsService {
                 SELECT COALESCE(SUM(CASE WHEN o.delivered_at >= ? THEN oi.quantity ELSE 0 END), 0),
                        COALESCE(SUM(CASE WHEN o.delivered_at < ? THEN oi.quantity ELSE 0 END), 0)
                 """ + deliveryFrom, (rs, row) -> new long[]{rs.getLong(1), rs.getLong(2)}, start, start, previousStart, end);
-        // [Khang] SẢN PHẨM BÁN CHẠY (Top N) - LIMIT dùng tham số ? nên không bị SQL injection
-        var bestSellers = jdbc.query("""
-                SELECT * FROM (
+        // Rank every product with deliveries before cutting either period's list to Top N.
+        var ranked = jdbc.query("""
+                WITH sales AS (
                   SELECT p.id AS product_id, MAX(p.name) AS product_name,
                     SUM(CASE WHEN o.delivered_at >= ? THEN oi.quantity ELSE 0 END) AS units,
                     SUM(CASE WHEN o.delivered_at < ? THEN oi.quantity ELSE 0 END) AS previous_units
                 """ + deliveryFrom + """
                   GROUP BY p.id
-                ) ranked WHERE units > 0 ORDER BY units DESC, product_id LIMIT ?
+                ), ranked AS (
+                  SELECT sales.*,
+                    CASE WHEN units > 0 THEN ROW_NUMBER() OVER (ORDER BY units DESC, product_id) END AS current_rank,
+                    CASE WHEN previous_units > 0 THEN ROW_NUMBER() OVER (ORDER BY previous_units DESC, product_id) END AS previous_rank
+                  FROM sales
+                )
+                SELECT * FROM ranked WHERE current_rank <= ? OR previous_rank <= ?
                 """, (rs, row) -> new BestSeller(rs.getLong("product_id"), rs.getString("product_name"),
-                rs.getLong("units"), rs.getLong("previous_units")), start, start, previousStart, end, topLimit);
+                rs.getLong("units"), rs.getLong("previous_units"),
+                rs.getObject("current_rank", Long.class), rs.getObject("previous_rank", Long.class)),
+                start, start, previousStart, end, topLimit, topLimit);
+        var bestSellers = ranked.stream()
+                .filter(product -> product.currentRank() != null && product.currentRank() <= topLimit)
+                .sorted(Comparator.comparingLong(BestSeller::currentRank)).toList();
+        var previousBestSellers = ranked.stream()
+                .filter(product -> product.previousRank() != null && product.previousRank() <= topLimit)
+                .sorted(Comparator.comparingLong(BestSeller::previousRank)).toList();
         var insights = new Insights(days, rangeStart, comparisonStart, rangeEnd, additions[0], additions[1],
-                deliveries[0], deliveries[1], health[0], health[1], health[2], health[3], bestSellers, topLimit, customRange, from, to);
+                deliveries[0], deliveries[1], health[0], health[1], health[2], health[3], bestSellers, topLimit,
+                customRange, from, to, previousBestSellers);
         return new ProductStatisticsResponse(totals[0], totals[1], totals[0] - totals[1], totals[2], totals[3],
                 totals[4], lowStock, LOW_STOCK_THRESHOLD, now, categories, alerts, insights);
     }
