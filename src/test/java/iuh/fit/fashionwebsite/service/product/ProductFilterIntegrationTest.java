@@ -2,6 +2,7 @@ package iuh.fit.fashionwebsite.service.product;
 
 import iuh.fit.fashionwebsite.dto.request.ProductFilterRequest;
 import iuh.fit.fashionwebsite.dto.request.ProductUpdateRequest;
+import iuh.fit.fashionwebsite.dto.response.ProductResponse;
 import iuh.fit.fashionwebsite.entity.*;
 import iuh.fit.fashionwebsite.mapper.ProductMapperImpl;
 import iuh.fit.fashionwebsite.mapper.CategoryMapperImpl;
@@ -18,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import java.math.BigDecimal;
+import java.util.List;
 
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -44,17 +46,22 @@ class ProductFilterIntegrationTest {
 
     @Test
     void newProductsUseCreatedAtWindowAndExcludeInactiveOrFutureProducts() {
+        var recent = product("Recent", "recent", 100000, child, true);
         var old = product("Old", "old", 100000, child, true);
         var future = product("Future", "future", 100000, child, true);
         var now = java.time.LocalDateTime.now();
         em.createNativeQuery("UPDATE products SET created_at=:date WHERE id=:id")
-                .setParameter("date",now.minusDays(31)).setParameter("id",old.getId()).executeUpdate();
+                .setParameter("date",now.minusDays(45)).setParameter("id",recent.getId()).executeUpdate();
+        em.createNativeQuery("UPDATE products SET created_at=:date WHERE id=:id")
+                .setParameter("date",now.minusDays(61)).setParameter("id",old.getId()).executeUpdate();
         em.createNativeQuery("UPDATE products SET created_at=:date WHERE id=:id")
                 .setParameter("date",now.plusDays(1)).setParameter("id",future.getId()).executeUpdate();
         em.clear();
-        var result=service.getNew(new ProductFilterRequest(),30);
-        assertEquals(1,result.size()); assertEquals(shirt.getId(),result.getFirst().getId());
+        var result=service.getNew(new ProductFilterRequest(),60);
+        assertEquals(2,result.size());
+        assertEquals(List.of(shirt.getId(),recent.getId()),result.stream().map(ProductResponse::getId).toList());
         assertTrue(result.getFirst().getIsNew());
+        assertTrue(service.getById(recent.getId()).getIsNew());
         assertFalse(service.getById(old.getId()).getIsNew());
         assertFalse(service.getById(future.getId()).getIsNew());
         assertThrows(iuh.fit.fashionwebsite.exception.AppException.class,()->service.getNew(new ProductFilterRequest(),0));
